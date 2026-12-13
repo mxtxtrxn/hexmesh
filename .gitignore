@@ -1,0 +1,14 @@
+# Artefactos de compilacion
+build/
+*.o
+*.obj
+*.out
+
+# Editores / IDEs
+.vscode/
+.idea/
+*.swp
+*~
+
+# Sistema
+.DS_Store

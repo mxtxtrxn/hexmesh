@@ -1,0 +1,89 @@
+# hexmesh-toolkit
+
+Herramientas de pre-procesamiento y reparación de mallas hexaédricas
+para análisis por elemento finito (FEM) — proyecto de tesis.
+
+La generación automática de mallas hexaédricas de alta calidad para
+geometrías arbitrarias sigue siendo, después de más de 30 años, uno de
+los problemas abiertos del campo de la mecánica computacional (ver
+`docs/phase0_report.md` para las referencias). Este proyecto no
+pretende resolverlo por completo — ataca una porción acotada y
+honesta: dado que los malladores basados en grilla/octree son robustos
+pero producen calidad pobre cerca de ciertas características
+geométricas (esquinas cóncavas, paredes delgadas, superficies casi
+tangentes), este repositorio construye (1) métricas de calidad
+rigurosas, (2) un generador de malla estructurado propio con un
+catálogo de geometrías de benchmark graduadas por severidad, y (3) la
+base para un módulo de reparación que mejore esa calidad de forma
+medible.
+
+## Restricción de diseño: cero dependencias externas
+
+Todo el código usa **únicamente la librería estándar de C++17**. Nada
+de Eigen, Boost, CGAL, libigl, Gmsh, OpenCASCADE. Esto fue una
+restricción deliberada del proyecto (pensado para correr en un entorno
+sin acceso a internet), no una limitación técnica — ver
+`docs/phase0_report.md`, Sección 1, para el detalle. Como consecuencia,
+compilar este proyecto no requiere descargar nada: solo un compilador
+C++17 (`g++` o `clang++`) y `make`.
+
+## Estructura del repositorio
+
+```
+hexmesh-toolkit/
+├── include/meshqual/       # Todo el codigo, header-only
+│   ├── mesh_quality.hpp        # Metricas de calidad (Scaled Jacobian)
+│   ├── structured_mesh.hpp     # Generador de malla estructurada + mapeos
+│   ├── defect_injection.hpp    # Inyeccion de defectos controlados
+│   ├── feature_synthesis.hpp   # Sintesis de features geometricas (cunero)
+│   ├── mesh_stitching.hpp      # Fusion multi-bloque (nodos compartidos)
+│   └── benchmark_geometries.hpp # Catalogo de las 12 geometrias de benchmark
+├── tests/                   # Una suite de pruebas por modulo (con aserciones)
+├── tools/
+│   └── benchmark_report.cpp # Reporte de consola del catalogo completo
+├── docs/
+│   └── phase0_report.md    # Bitacora tecnica: literatura, decisiones, hallazgos
+└── Makefile
+```
+
+## Compilar y probar
+
+```bash
+make test             # build optimizado + corre todas las suites
+make test-sanitize    # igual, pero con AddressSanitizer/UBSan activos
+make report           # tabla de calidad de las 12 geometrias del catalogo
+make clean
+```
+
+Todas las pruebas usan aserciones reales (`assert`) sobre valores
+medidos, no sobre valores asumidos — varios de los parámetros de este
+proyecto se calibraron por barrido numérico después de que la primera
+intuición resultara incorrecta (documentado en `docs/phase0_report.md`
+en vez de ocultado).
+
+## Catálogo de geometrías de benchmark
+
+`meshqual::allBenchmarkCases()` devuelve las 12 geometrías, cada una
+con nombre, categoría y malla ya construida:
+
+| Categoría | Geometrías |
+|---|---|
+| Simple | cubo, caja rectangular, cilindro, esfera, caja con fillet, eje con cuñero, engranaje |
+| Mecánica típica | brida con barreno, soporte en L |
+| Nasty (calidad deliberadamente mala, pero siempre válida) | esquina cóncava aguda, pared delgada junto a barreno, superficies casi tangentes |
+
+Las 12 tienen **cero elementos inválidos** (Scaled Jacobian > 0); las
+tres "nasty" están calibradas para tener una fracción medible de
+elementos "pobres" (< 0.5) de severidad creciente — son el material de
+prueba para el módulo de reparación.
+
+## Estado del proyecto
+
+Fase 0 (cimentación: literatura, métricas, geometrías de benchmark)
+completa. Ver `docs/phase0_report.md` para la bitácora técnica
+completa, incluyendo cada hallazgo real (y cada error real) encontrado
+en el camino. Siguiente fase: módulo de reparación de malla.
+
+## Licencia
+
+MIT — ver `LICENSE`.
