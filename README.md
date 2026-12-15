@@ -37,12 +37,18 @@ hexmesh-toolkit/
 │   ├── defect_injection.hpp    # Inyeccion de defectos controlados
 │   ├── feature_synthesis.hpp   # Sintesis de features geometricas (cunero)
 │   ├── mesh_stitching.hpp      # Fusion multi-bloque (nodos compartidos)
-│   └── benchmark_geometries.hpp # Catalogo de las 12 geometrias de benchmark
+│   ├── benchmark_geometries.hpp # Catalogo de las 12 geometrias de benchmark
+│   ├── mesh_repair.hpp         # Topologia de frontera + suavizado Laplaciano
+│   └── vtk_export.hpp          # Exportacion a VTK legacy (para visualizar)
 ├── tests/                   # Una suite de pruebas por modulo (con aserciones)
 ├── tools/
-│   └── benchmark_report.cpp # Reporte de consola del catalogo completo
+│   ├── benchmark_report.cpp # Reporte de consola del catalogo completo
+│   └── export_catalog.cpp  # Exporta las 12 geometrias a vtk_output/*.vtk
 ├── docs/
-│   └── phase0_report.md    # Bitacora tecnica: literatura, decisiones, hallazgos
+│   ├── phase0_report.md    # Bitacora tecnica: literatura, decisiones, hallazgos
+│   ├── code_audit.md       # Auditoria de robustez/rendimiento antes de Fase 2
+│   └── phase2_report.md    # Modulo de reparacion: resultados reales, incluyendo
+│                            #   el caso donde la tecnica NO funcionó bien
 └── Makefile
 ```
 
@@ -52,6 +58,7 @@ hexmesh-toolkit/
 make test             # build optimizado + corre todas las suites
 make test-sanitize    # igual, pero con AddressSanitizer/UBSan activos
 make report           # tabla de calidad de las 12 geometrias del catalogo
+make export-catalog   # exporta las 12 a vtk_output/*.vtk (abrir con ParaView/VisIt)
 make clean
 ```
 
@@ -79,10 +86,22 @@ prueba para el módulo de reparación.
 
 ## Estado del proyecto
 
-Fase 0 (cimentación: literatura, métricas, geometrías de benchmark)
-completa. Ver `docs/phase0_report.md` para la bitácora técnica
-completa, incluyendo cada hallazgo real (y cada error real) encontrado
-en el camino. Siguiente fase: módulo de reparación de malla.
+- **Fase 0** (cimentación: literatura, métricas, 12 geometrías de
+  benchmark) completa — `docs/phase0_report.md`.
+- **Auditoría de código** (robustez, rendimiento, redundancia) hecha
+  antes de continuar — `docs/code_audit.md`.
+- **Fase 2** (reparación de malla) en progreso: suavizado Laplaciano
+  restringido implementado y medido sobre los 3 casos "nasty" —
+  funciona bien en 2 de 3 (reduce elementos pobres a menos de la mitad
+  o hasta 10×), pero **no en el tercero** (distorsión muy concentrada),
+  lo cual confirma con datos reales por qué el plan original incluía
+  una segunda técnica complementaria. Ver `docs/phase2_report.md` para
+  el detalle completo, incluyendo el resultado negativo.
+
+Cada fase documenta no solo lo que funcionó, sino los errores reales
+encontrados en el camino y por qué se tomó cada decisión — eso es
+`docs/` en este repositorio: una bitácora de ingeniería, no solo un
+resumen de éxitos.
 
 ## Licencia
 

@@ -30,6 +30,7 @@
 #include <memory>
 #include <cmath>
 #include <algorithm>
+#include <cassert>
 
 namespace meshqual {
 
@@ -48,7 +49,20 @@ inline Mesh applyDisplacement(const Mesh& mesh, const DisplacementFn& field) {
 // smoothstep clasico: 0 en edge0, 1 en edge1, transicion suave (derivada
 // nula en ambos extremos). Si edge0 > edge1 el resultado se invierte
 // naturalmente (1 en edge0, 0 en edge1) -- se usa asi en makeCornerPinch.
+//
+// HALLAZGO del audit: con edge0==edge1 la formula original dividia por
+// cero (0/0 => NaN), que se habria propagado en silencio a traves de
+// cualquier campo de desplazamiento que use esta funcion (ningun
+// crash, solo coordenadas NaN contaminando la malla resultante). Varios
+// llamadores (makeCornerPinch, makeKeywayNotch) reciben edge0/edge1
+// derivados de parametros del usuario (radius, halfAngleWidth) que en
+// teoria podrian coincidir. En vez de solo documentar la precondicion,
+// se vuelve numericamente segura: edge0==edge1 (dentro de epsilon) se
+// trata como un escalon duro, no como un error.
 inline double smoothstep(double edge0, double edge1, double x) {
+    if (std::fabs(edge1 - edge0) < std::numeric_limits<double>::epsilon()) {
+        return (x < edge0) ? 0.0 : 1.0;
+    }
     double t = std::clamp((x - edge0) / (edge1 - edge0), 0.0, 1.0);
     return t * t * (3.0 - 2.0 * t);
 }
@@ -61,6 +75,7 @@ inline double smoothstep(double edge0, double edge1, double x) {
 // uniforme en [0, maxMagnitude]. Determinista: misma seed -> mismo
 // resultado exacto, verificado en test_defect_injection.cpp.
 inline DisplacementFn makeRandomJitter(double maxMagnitude, unsigned seed) {
+    assert(maxMagnitude >= 0.0 && "makeRandomJitter: maxMagnitude no puede ser negativo");
     auto rng = std::make_shared<std::mt19937>(seed);
     auto magDist = std::make_shared<std::uniform_real_distribution<double>>(0.0, maxMagnitude);
     auto normalDist = std::make_shared<std::normal_distribution<double>>(0.0, 1.0);
@@ -99,6 +114,10 @@ inline DisplacementFn makeRandomJitter(double maxMagnitude, unsigned seed) {
 // grilla (p.ej. {1,1,1} normalizado).
 inline DisplacementFn makeSlabSqueeze(Vec3 planePoint, Vec3 planeNormal,
                                        double scale, double squeezeFactor) {
+    // scale=0 dividiria por cero dentro del exp() de la lambda (ahi si
+    // seria silencioso: exp(-d*d/0) da -inf o NaN segun el signo de d,
+    // y ese NaN se propagaria sin aviso a cada punto de la malla).
+    assert(scale > 0.0 && "makeSlabSqueeze: scale debe ser > 0");
     double nlen = planeNormal.norm();
     Vec3 n = (nlen > std::numeric_limits<double>::epsilon())
                  ? planeNormal * (1.0 / nlen)
@@ -121,6 +140,11 @@ inline DisplacementFn makeSlabSqueeze(Vec3 planePoint, Vec3 planeNormal,
 // (efecto maximo) hasta `radius` (efecto nulo).
 inline DisplacementFn makeCornerPinch(Vec3 axisPoint, Vec3 axisDir,
                                        double radius, double pullStrength) {
+    // radius=0 haria que smoothstep(0,0,radialDist) cayera en el caso
+    // edge0==edge1 -- ya es seguro desde el fix anterior, pero radius=0
+    // de todas formas no tiene sentido fisico aqui (un pellizco de
+    // radio cero no pellizca nada), asi que se documenta como invalido.
+    assert(radius > 0.0 && "makeCornerPinch: radius debe ser > 0");
     double dlen = axisDir.norm();
     Vec3 d = (dlen > std::numeric_limits<double>::epsilon())
                  ? axisDir * (1.0 / dlen)

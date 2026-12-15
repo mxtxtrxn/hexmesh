@@ -13,6 +13,7 @@
 #include "meshqual/mesh_quality.hpp"
 #include "meshqual/defect_injection.hpp"  // reusa DisplacementFn y smoothstep()
 #include <cmath>
+#include <cassert>
 
 namespace meshqual {
 
@@ -23,6 +24,9 @@ namespace meshqual {
 // elementos; depth=0.12 es el punto mas profundo que se mantiene
 // 100% valido.
 inline DisplacementFn makeKeywayNotch(double radius, double depth, double halfAngleWidth) {
+    assert(radius > 0.0 && "makeKeywayNotch: radius debe ser > 0");
+    assert(depth > 0.0 && depth < radius && "makeKeywayNotch: depth debe estar en (0, radius)");
+    assert(halfAngleWidth > 0.0 && "makeKeywayNotch: halfAngleWidth debe ser > 0");
     return [radius, depth, halfAngleWidth](const Vec3& pos) -> Vec3 {
         double r = std::sqrt(pos.x * pos.x + pos.y * pos.y);
         if (r < std::numeric_limits<double>::epsilon()) {

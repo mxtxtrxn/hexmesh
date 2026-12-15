@@ -34,6 +34,7 @@
 #include <cmath>
 #include <array>
 #include <cstdint>
+#include <cassert>
 
 namespace meshqual {
 
@@ -44,16 +45,33 @@ struct GridKey {
     bool operator==(const GridKey& o) const { return x == o.x && y == o.y && z == o.z; }
 };
 
+// Mezclador de 64 bits (finalizador de MurmurHash3 / splitmix64):
+// HALLAZGO REAL, no teorico -- std::hash<int64_t> en libstdc++ es
+// practicamente la funcion IDENTIDAD (lo confirme: hash(1000)==1000).
+// Para coordenadas de grilla, que son enteros secuenciales por
+// construccion, eso es el peor caso posible para una tabla hash: sin
+// mezcla de bits, claves cercanas producen buckets cercanos, y el
+// rendimiento de stitchMeshes() se media degradando de forma super-
+// lineal con el tamanio (medido: ~0.6 us/punto a 6 mil puntos,~3.1
+// us/punto a 2.6 millones -- debia mantenerse plano). Este mezclador
+// sí tiene buena avalancha (cambiar 1 bit de entrada cambia ~la mitad
+// de los bits de salida) y es solo aritmetica entera, sin dependencias.
+inline std::uint64_t mix64(std::uint64_t x) {
+    x ^= x >> 33;
+    x *= 0xff51afd7ed558ccdULL;
+    x ^= x >> 33;
+    x *= 0xc4ceb9fe1a85ec53ULL;
+    x ^= x >> 33;
+    return x;
+}
+
 struct GridKeyHash {
     std::size_t operator()(const GridKey& k) const {
-        std::size_t h1 = std::hash<std::int64_t>()(k.x);
-        std::size_t h2 = std::hash<std::int64_t>()(k.y);
-        std::size_t h3 = std::hash<std::int64_t>()(k.z);
-        // combinacion simple tipo boost::hash_combine
-        std::size_t seed = h1;
-        seed ^= h2 + 0x9e3779b9 + (seed << 6) + (seed >> 2);
-        seed ^= h3 + 0x9e3779b9 + (seed << 6) + (seed >> 2);
-        return seed;
+        std::uint64_t h1 = mix64(static_cast<std::uint64_t>(k.x));
+        std::uint64_t h2 = mix64(static_cast<std::uint64_t>(k.y) + 0x9e3779b97f4a7c15ULL);
+        std::uint64_t h3 = mix64(static_cast<std::uint64_t>(k.z) + 0xc2b2ae3d27d4eb4fULL);
+        return static_cast<std::size_t>(h1 ^ (h2 + 0x9e3779b9 + (h1 << 6) + (h1 >> 2))
+                                            ^ (h3 + 0x9e3779b9 + (h1 << 6) + (h1 >> 2)));
     }
 };
 
@@ -63,6 +81,12 @@ struct GridKeyHash {
 // <= tolerance. El orden de los hexaedros en el resultado sigue el
 // orden de los bloques de entrada (bloque 0 primero, etc.).
 inline Mesh stitchMeshes(const std::vector<Mesh>& blocks, double tolerance = 1e-6) {
+    // tolerance=0 divide por cero al calcular la celda de la grilla
+    // espacial (p.x/tolerance); tolerance<0 invierte el sentido de
+    // floor() de forma que ya no corresponde a ninguna nocion valida de
+    // "cerca". Ambos casos degradarian en silencio a una fusion
+    // incorrecta (o ningun punto fusionado) sin ningun aviso.
+    assert(tolerance > 0.0 && "stitchMeshes: tolerance debe ser > 0");
     Mesh out;
     std::unordered_map<detail::GridKey, std::vector<int>, detail::GridKeyHash> grid;
 

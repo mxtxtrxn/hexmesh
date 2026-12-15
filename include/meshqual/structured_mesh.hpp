@@ -13,6 +13,7 @@
 #include <functional>
 #include <cmath>
 #include <memory>
+#include <cassert>
 
 namespace meshqual {
 
@@ -23,6 +24,13 @@ using MappingFn = std::function<Vec3(double u, double v, double w)>;
 // El orden de vertices de cada hexaedro generado respeta la convencion
 // documentada en mesh_quality.hpp (verificado en test_structured_mesh.cpp).
 inline Mesh buildStructuredHex(int ni, int nj, int nk, const MappingFn& mapping) {
+    // HALLAZGO del audit: sin esta validacion, ni/nj/nk<=0 no truena --
+    // produce silenciosamente una malla con puntos NaN (division i/ni
+    // con ni=0) y CERO hexaedros (el bucle de generacion de elementos
+    // simplemente no itera), sin ningun aviso. Mejor fallar fuerte y
+    // claro aqui que dejar que un caller reciba una malla vacia/con NaN
+    // sin saber por que.
+    assert(ni > 0 && nj > 0 && nk > 0 && "buildStructuredHex: ni, nj, nk deben ser > 0");
     Mesh mesh;
     const int npx = ni + 1, npy = nj + 1, npz = nk + 1;
     mesh.points.resize(static_cast<std::size_t>(npx) * static_cast<std::size_t>(npy) * static_cast<std::size_t>(npz));
@@ -95,6 +103,7 @@ inline MappingFn makeBoxMapping(Vec3 lo, Vec3 hi) {
 // la alternativa conocida es un mapeo tipo "O-grid" (anillo exterior +
 // bloque central), mas complejo de implementar; se deja pendiente.
 inline MappingFn makeCylinderMapping(double radius, double height) {
+    assert(radius > 0.0 && "makeCylinderMapping: radius debe ser > 0");
     return [radius, height](double u01, double v01, double w) -> Vec3 {
         double u = 2.0 * u01 - 1.0;
         double v = 2.0 * v01 - 1.0;
@@ -113,6 +122,7 @@ inline MappingFn makeCylinderMapping(double radius, double height) {
 // mejora al refinar -- es geometrica, no de discretizacion. Con
 // resolucion 10x10x10 da minSJ~0.10, avgSJ~0.71, 0 invalidos.
 inline MappingFn makeSphereMapping(double radius) {
+    assert(radius > 0.0 && "makeSphereMapping: radius debe ser > 0");
     return [radius](double u, double v, double w) -> Vec3 {
         double X = 2.0 * u - 1.0, Y = 2.0 * v - 1.0, Z = 2.0 * w - 1.0;
         double x = X * std::sqrt(std::max(0.0, 1.0 - Y*Y/2.0 - Z*Z/2.0 + Y*Y*Z*Z/3.0));
@@ -133,6 +143,11 @@ inline MappingFn makeSphereMapping(double radius) {
 // nTeeth=12: 48 divisiones angulares da 0 invalidos, 0 pobres).
 inline MappingFn makeGearMapping(double innerRadius, double pitchRadius,
                                   double toothAmplitude, int nTeeth, double height) {
+    assert(innerRadius > 0.0 && "makeGearMapping: innerRadius debe ser > 0 (es anular, sin bore no hay buje)");
+    assert(pitchRadius > innerRadius && "makeGearMapping: pitchRadius debe ser > innerRadius");
+    assert(toothAmplitude >= 0.0 && toothAmplitude < pitchRadius - innerRadius
+           && "makeGearMapping: toothAmplitude demasiado grande, el diente cruzaria el buje interior");
+    assert(nTeeth > 0 && "makeGearMapping: nTeeth debe ser > 0");
     return [innerRadius, pitchRadius, toothAmplitude, nTeeth, height]
            (double u, double v, double w) -> Vec3 {
         double theta = 2.0 * M_PI * v;
@@ -157,6 +172,8 @@ inline MappingFn makeGearMapping(double innerRadius, double pitchRadius,
 // circulo->cuadrado, con el mismo kink de calidad en los 45 grados que
 // el engranaje tiene en sus dientes).
 inline MappingFn makeFlangeWithHoleMapping(double holeRadius, double halfWidth, double height) {
+    assert(holeRadius > 0.0 && "makeFlangeWithHoleMapping: holeRadius debe ser > 0");
+    assert(halfWidth > holeRadius && "makeFlangeWithHoleMapping: halfWidth debe ser > holeRadius");
     return [holeRadius, halfWidth, height](double u, double v, double w) -> Vec3 {
         double theta = 2.0 * M_PI * v;
         double c = std::cos(theta), s = std::sin(theta);
@@ -239,6 +256,13 @@ struct FilletedBoxSection {
 // avgSJ ~0.98 -- mucho mejor que los casos "nasty", consistente con
 // ser una geometria "simple".
 inline MappingFn makeFilletedBoxMapping(double Lx, double Ly, double Lz, double filletRadius) {
+    // Precondicion real de la construccion TFI (ver FilletedBoxSection):
+    // si filletRadius >= Lx o >= Ly, straightR/straightS se vuelven
+    // negativos y t1/s1 pierden sentido geometrico (la curva "recta" de
+    // ese tramo tendria longitud negativa). filletRadius=0 SI es valido
+    // (ver comentario junto a t1/s1: se reduce a "sin fillet").
+    assert(filletRadius >= 0.0 && filletRadius < Lx && filletRadius < Ly
+           && "makeFilletedBoxMapping: filletRadius debe ser < Lx y < Ly");
     auto section = std::make_shared<detail::FilletedBoxSection>(Lx, Ly, filletRadius);
     return [section, Lz](double s, double t, double w) -> Vec3 {
         Vec3 p = section->tfi(s, t);

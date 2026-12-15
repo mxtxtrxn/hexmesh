@@ -4,6 +4,9 @@ build/
 *.obj
 *.out
 
+# Salida de exportacion VTK (regenerable con `make export-catalog`)
+vtk_output/
+
 # Editores / IDEs
 .vscode/
 .idea/

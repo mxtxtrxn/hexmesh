@@ -124,7 +124,16 @@ inline QualityReport evaluateMesh(const Mesh& mesh) {
     for (const auto& hexIdx : mesh.hexes) {
         HexVerts v{};
         for (int i = 0; i < 8; ++i) {
-            v[static_cast<std::size_t>(i)] = mesh.points[static_cast<std::size_t>(hexIdx[static_cast<std::size_t>(i)])];
+            // .at() a proposito, no operator[]: Mesh es un struct publico
+            // sin invariantes propios (nada impide construir uno con
+            // indices de hexaedro que no corresponden a ningun punto
+            // real -- por ejemplo, armando `hexes` y `points` a mano en
+            // vez de via buildStructuredHex/stitchMeshes). Con
+            // operator[] eso seria lectura fuera de rango (UB real,
+            // no solo NaN); con .at() falla con una excepcion clara.
+            // El costo (una comparacion de mas por acceso) es
+            // insignificante frente al riesgo que evita.
+            v[static_cast<std::size_t>(i)] = mesh.points.at(static_cast<std::size_t>(hexIdx.at(static_cast<std::size_t>(i))));
         }
         double q = elementScaledJacobian(v);
         r.minSJ = std::min(r.minSJ, q);

@@ -39,5 +39,10 @@ report: $(BUILD) tools/benchmark_report.cpp $(HDRS)
 	$(CXX) $(CXXFLAGS) -o $(BUILD)/benchmark_report tools/benchmark_report.cpp
 	./$(BUILD)/benchmark_report
 
+# Exporta las 12 geometrias a vtk_output/*.vtk (abrir con ParaView/VisIt).
+export-catalog: $(BUILD) tools/export_catalog.cpp $(HDRS)
+	$(CXX) $(CXXFLAGS) -o $(BUILD)/export_catalog tools/export_catalog.cpp
+	./$(BUILD)/export_catalog
+
 clean:
-	rm -rf $(BUILD)
+	rm -rf $(BUILD) vtk_output
