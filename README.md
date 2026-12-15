@@ -1,105 +1,86 @@
-﻿# hexmesh-toolkit
+﻿# hexmesh
 
-Herramientas de pre-procesamiento y reparacion de mallas hexaedricas
-para analisis por elemento finito (FEM) - proyecto de tesis.
+Toolkit en C++17 (header-only, sin dependencias externas) para **evaluacion y reparacion de calidad de mallas hexaedricas** usadas en analisis por elementos finitos (FEM).
 
-La generacion automatica de mallas hexaedricas de alta calidad para
-geometrias arbitrarias sigue siendo, despues de mas de 30 anos, uno de
-los problemas abiertos del campo de la mecanica computacional (ver
-`docs/phase0_report.md` para las referencias). Este proyecto no
-pretende resolverlo por completo - ataca una porcion acotada y
-honesta: dado que los malladores basados en grilla/octree son robustos
-pero producen calidad pobre cerca de ciertas caracteristicas
-geometricas (esquinas concavas, paredes delgadas, superficies casi
-tangentes), este repositorio construye (1) metricas de calidad
-rigurosas, (2) un generador de malla estructurado propio con un
-catalogo de geometrias de benchmark graduadas por severidad, (3)
-evaluacion completa de calidad (SJ/Shape/Skew/Aspect Ratio) y (4) un
-modulo de reparacion que mejora la calidad de forma medible.
+## 1. Para que es el proyecto
 
-## Restriccion de diseno: cero dependencias externas
+La generacion automatica de mallas hexaedricas de alta calidad para geometrias arbitrarias sigue siendo un problema abierto en mecanica computacional. Los malladores robustos (grilla/octree) suelen producir elementos de baja calidad cerca de esquinas concavas, paredes delgadas o superficies casi tangentes.
 
-Todo el codigo usa **unicamente la libreria estandar de C++17**. Nada
-de Eigen, Boost, CGAL, libigl, Gmsh, OpenCASCADE. Esto fue una
-restriccion deliberada del proyecto (pensado para correr en un entorno
-sin acceso a internet), no una limitacion tecnica - ver
-`docs/phase0_report.md`, Seccion 1, para el detalle. Como consecuencia,
-compilar este proyecto no requiere descargar nada: solo un compilador
-C++17 (`g++` o `clang++`) y `make`.
+Este proyecto ataca una parte concreta y medible de ese problema:
+- medir la calidad de mallas hexaedricas con metricas estandar,
+- generar un catalogo reproducible de geometrias de benchmark (incluyendo casos "nasty" con defectos controlados),
+- reparar la malla para mejorar su calidad sin mover la frontera geometrica.
 
-## Estructura del repositorio
+Todo el codigo usa unicamente la libreria estandar de C++17 (sin Eigen, Boost, CGAL, Gmsh, etc.), para poder compilarse y ejecutarse en entornos sin dependencias externas.
 
-```
-hexmesh-toolkit/
-├── include/meshqual/        # Todo el codigo, header-only
-│   ├── mesh_quality.hpp        # Metricas de calidad (SJ, Shape, Skew, AR)
-│   ├── structured_mesh.hpp     # Generador de malla estructurada + mapeos
-│   ├── defect_injection.hpp    # Inyeccion de defectos controlados
-│   ├── feature_synthesis.hpp   # Sintesis de features geometricas (cunero)
-│   ├── mesh_stitching.hpp      # Fusion multi-bloque (nodos compartidos)
-│   ├── benchmark_geometries.hpp # Catalogo de las 12 geometrias de benchmark
-│   ├── mesh_repair.hpp         # Topologia de frontera + Laplaciano + optimizacion local
-│   └── vtk_export.hpp          # Exportacion a VTK legacy (para visualizar)
-├── tests/                   # Una suite de pruebas por modulo (con aserciones)
-├── tools/
-│   ├── benchmark_report.cpp # Reporte de consola del catalogo completo (4 metricas)
-│   └── export_catalog.cpp  # Exporta las 12 geometrias a vtk_output/*.vtk
-├── docs/
-│   ├── phase0_report.md    # Bitacora tecnica: literatura, decisiones, hallazgos
-│   ├── phase1_report.md    # Metricas completas (Shape/Skew/AR) y resultados
-│   ├── code_audit.md       # Auditoria de robustez/rendimiento antes de Fase 2
-│   └── phase2_report.md    # Reparacion de malla: resultados reales (incluye negativos)
-└── Makefile
+## 2. Que se ha hecho hasta ahora
+
+### Fase 0 - Cimentacion (completa)
+- Revision de literatura/familias de metodos y decisiones de diseno documentadas (`docs/phase0_report.md`).
+- Generador de malla estructurada por mapeos parametricos (`include/meshqual/structured_mesh.hpp`).
+- Inyeccion controlada de defectos (`include/meshqual/defect_injection.hpp`).
+- Fusion multi-bloque por tolerancia (`include/meshqual/mesh_stitching.hpp`).
+- Catalogo de 12 geometrias de benchmark (`include/meshqual/benchmark_geometries.hpp`): simples, mecanicas tipicas y "nasty".
+- Exportacion VTK legacy para inspeccion visual (`include/meshqual/vtk_export.hpp`).
+
+### Fase 1 - Metricas de calidad completas (completa)
+- Metricas implementadas en `include/meshqual/mesh_quality.hpp`:
+  - Scaled Jacobian (SJ)
+  - Shape (mean-ratio)
+  - Skew
+  - Aspect Ratio
+- `QualityReport`/`evaluateMesh()` calculan las 4 metricas por malla (min/avg/max y conteos).
+- Reporte de benchmark (`tools/benchmark_report.cpp`) y exportacion VTK con campos de calidad.
+- Pruebas con aserciones numericas (`tests/test_phase1_metrics.cpp`).
+- Resultados medidos documentados en `docs/phase1_report.md`.
+
+### Auditoria de codigo (completa)
+- Auditoria de robustez/rendimiento/redundancia y correcciones documentadas en `docs/code_audit.md`.
+
+### Fase 2 - Reparacion de malla (funcional, con limitaciones documentadas)
+- Topologia de frontera/interior (`findBoundaryPoints`, `buildPointAdjacency`) en `include/meshqual/mesh_repair.hpp`.
+- Tecnica 1: suavizado Laplaciano restringido (`laplacianSmooth`), sin mover frontera.
+- Tecnica 2: optimizacion local de posiciones de nodo (`optimizeNodePositions`) maximizando el minSJ local.
+- Pipeline `repairMesh()` que combina tecnicas y selecciona el mejor resultado (evita regresiones).
+- Pruebas: `tests/test_mesh_repair.cpp`, `tests/test_phase2_optimization.cpp`.
+- Resultados reales (incluyendo casos donde no mejora) en `docs/phase2_report.md`.
+
+### Validacion actual
+- Compila con `g++` (C++17) y se ejecutan las suites de `tests/` (calidad, malla estructurada, defectos, stitching, benchmark, VTK, reparacion, metricas fase 1, optimizacion fase 2).
+
+## 3. Que se busca hacer en la siguiente etapa y que falta por acabar de la etapa actual
+
+### Falta por acabar / mejorar de la etapa actual (Fase 2)
+- **Mejorar el minimo SJ en casos de distorsion muy concentrada** (p. ej. `esquina_concava_aguda`, `pared_delgada_junto_a_barreno`): el pipeline actual evita regresiones y mejora `superficies_casi_tangentes`, pero no logra subir el minSJ global en esos dos casos.
+- Probar/implementar una estrategia mas fuerte para ese caso: optimizacion guiada por gradiente/line-search del minSJ, untangling dirigido, o paso adaptativo por elemento.
+- Agregar metricas de calidad objetivo en la reparacion (hoy optimiza principalmente SJ; falta considerar Shape/Skew/AR en la funcion objetivo).
+- Hacer portable al 100% la prueba/ruta de error VTK en entornos MinGW/MSYS (pequeno ajuste de test, no de la funcionalidad).
+- Pulir codificacion/acentuacion historica en algunos documentos antiguos para mantener formato uniforme.
+
+### Siguiente etapa (propuesta)
+- **Fase 3 - Reparacion avanzada y validacion**:
+  - optimizacion de calidad mas robusta (minSJ/Shape con restricciones de no-inversion),
+  - soporte de reporte antes/despues por caso (tabla automatizada de reparacion),
+  - mas casos "nasty" y criterios de aceptacion por metrica,
+  - exportacion/reporte comparativo (VTK antes/despues) para inspeccion visual sistematica.
+
+## Estructura
+
+```text
+include/meshqual/   # headers (calidad, generacion, defectos, stitching, reparacion, VTK)
+tests/              # pruebas por modulo
+tools/              # benchmark_report, export_catalog
+docs/               # reportes tecnicos por fase/auditoria
 ```
 
 ## Compilar y probar
 
 ```bash
-make test             # build optimizado + corre todas las suites
-make test-sanitize    # igual, pero con AddressSanitizer/UBSan activos
-make report           # tabla de calidad de las 12 geometrias del catalogo
-make export-catalog   # exporta las 12 a vtk_output/*.vtk (abrir con ParaView/VisIt)
-make clean
+make test
+make report
+make export-catalog
 ```
-
-Todas las pruebas usan aserciones reales (`assert`) sobre valores
-medidos, no sobre valores asumidos.
-
-## Catalogo de geometrias de benchmark
-
-`meshqual::allBenchmarkCases()` devuelve las 12 geometrias, cada una
-con nombre, categoria y malla ya construida:
-
-| Categoria | Geometrias |
-|---|---|
-| Simple | cubo, caja rectangular, cilindro, esfera, caja con fillet, eje con cunero, engranaje |
-| Mecanica tipica | brida con barreno, soporte en L |
-| Nasty (calidad deliberadamente mala, pero siempre valida) | esquina concava aguda, pared delgada junto a barreno, superficies casi tangentes |
-
-Las 12 tienen **cero elementos invalidos** (Scaled Jacobian > 0); las
-tres "nasty" estan calibradas para tener una fraccion medible de
-elementos "pobres" (< 0.5) de severidad creciente - son el material de
-prueba para el modulo de reparacion.
-
-## Estado del proyecto
-
-- **Fase 0** (cimentacion: literatura, metricas, 12 geometrias de
-  benchmark) completa - `docs/phase0_report.md`.
-- **Fase 1** (metricas completas SJ/Shape/Skew/Aspect Ratio, reporte y
-  exportacion VTK enriquecida) completa - `docs/phase1_report.md`.
-- **Auditoria de codigo** (robustez, rendimiento, redundancia) hecha
-  antes de continuar - `docs/code_audit.md`.
-- **Fase 2** (reparacion de malla) completa a nivel funcional:
-  suavizado Laplaciano restringido + optimizacion local de posiciones
-  de nodo (coordinate search maximizando minSJ local) + pipeline
-  `repairMesh()` con seleccion segura de mejor resultado. Funciona bien
-  en superficies casi tangentes y evita regresiones en el caso de
-  distorsion concentrada; la mejora de minSJ en esquinas concavas
-  queda documentada como limitacion/hallazgo - `docs/phase2_report.md`.
-
-Cada fase documenta no solo lo que funciono, sino los errores reales
-encontrados en el camino y por que se tomo cada decision.
 
 ## Licencia
 
-MIT - ver `LICENSE`.
+Apache-2.0. Ver `LICENSE` (Copyright 2026 mxtxtrxn).
