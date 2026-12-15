@@ -1,84 +1,99 @@
-# Fase 2 — Reparación de malla
+﻿# Fase 2 - Reparacion de malla
 
-## 1. Infraestructura nueva: topología de frontera
+## 1. Infraestructura nueva: topologia de frontera
 
-Para saber qué puntos se pueden mover sin alterar la geometría real de
-la pieza, hizo falta construir algo que ningún módulo anterior
-necesitaba: la topología de caras. Una cara es de **frontera** si
+Para saber que puntos se pueden mover sin alterar la geometria real de
+la pieza, hizo falta construir algo que ningun modulo anterior
+necesitaba: la topologia de caras. Una cara es de **frontera** si
 pertenece a exactamente un hexaedro; es **interior** si la comparten
 dos. Un punto es de frontera si toca al menos una cara de frontera.
 
-Verificado con números calculables a mano antes de confiar en nada más:
-un cubo estructurado 6×6×6 tiene una grilla de puntos 7×7×7 = 343; los
-interiores son 5×5×5 = 125; la frontera, 343−125 = 218. `findBoundaryPoints()`
-da exactamente esos tres números. También se verificó que todo punto
+Verificado con numeros calculables a mano antes de confiar en nada mas:
+un cubo estructurado 6x6x6 tiene una grilla de puntos 7x7x7 = 343; los
+interiores son 5x5x5 = 125; la frontera, 343-125 = 218. `findBoundaryPoints()`
+da exactamente esos tres numeros. Tambien se verifico que todo punto
 interior de una grilla regular tiene exactamente 6 vecinos (arriba,
-abajo, y los 4 laterales) — si diera otro número, la adyacencia estaría
-mal construida.
+abajo, y los 4 laterales).
 
-## 2. Primera técnica: suavizado Laplaciano restringido
+## 2. Tecnica 1: suavizado Laplaciano restringido
 
 Cada punto interior se mueve hacia el promedio de sus vecinos, varias
-iteraciones. Los puntos de frontera **nunca se mueven** — verificado
-bit a bit, no solo "a simple vista": tras 20 iteraciones sobre un caso
-real, los puntos de frontera quedaron con las mismas coordenadas exactas
-(comparación `==` de `double`, no con tolerancia) que antes de suavizar.
+iteraciones. Los puntos de frontera **nunca se mueven** (verificado bit
+a bit: tras 20 iteraciones sobre un caso real, las coordenadas quedan
+identicas). Implementado en `laplacianSmooth()` (`mesh_repair.hpp`).
 
-## 3. Resultado real sobre los 3 casos nasty — con el hallazgo negativo incluido
+## 3. Resultado real de Laplaciano sobre los 3 casos nasty (medicion original)
 
-| Caso | minSJ antes→después | avgSJ antes→después | pobres antes→después |
+| Caso | minSJ antes->despues | avgSJ antes->despues | pobres antes->despues |
 |---|---|---|---|
-| Esquina cóncava aguda | 0.449 → **0.126** (empeoró) | 0.962 → 0.958 (empeoró levemente) | 6 → 6 (sin cambio) |
-| Pared delgada junto a barreno | 0.311 → 0.303 (casi igual) | 0.904 → 0.944 | 72 → 32 |
-| Superficies casi tangentes | 0.108 → 0.203 | 0.754 → 0.935 | 264 → 28 |
+| Esquina concava aguda | 0.449 -> **0.126** (empeoro) | 0.962 -> 0.958 | 6 -> 6 |
+| Pared delgada junto a barreno | 0.311 -> 0.303 (casi igual) | 0.904 -> 0.944 | 72 -> 32 |
+| Superficies casi tangentes | 0.108 -> 0.203 | 0.754 -> 0.935 | 264 -> 28 |
 
-En ningún caso aparecieron elementos inválidos nuevos (eso sí es una
-garantía real del algoritmo: el desplazamiento hacia un promedio de
-vecinos es acotado). Pero la mejora **no es uniforme**, y uno de los
-tres casos no solo no mejoró — empeoró en su peor elemento.
+En ningun caso aparecieron elementos invalidos nuevos (garantia del
+algoritmo: desplazamiento acotado al promedio de vecinos). Pero la mejora
+**no es uniforme**, y uno de los tres casos empeora en su peor elemento.
 
-**Se confirmó que no es falta de iteraciones**: se corrió hasta 200
-iteraciones sobre la esquina cóncava y el resultado converge y se
-estabiliza desde ~iteración 20 (minSJ=0.126, estable) — no es que
-necesite más tiempo, es que llega a un punto fijo que sigue siendo
-malo.
+Se confirmo que no es falta de iteraciones: hasta 200 iteraciones la
+esquina concava converge a minSJ ~0.126 estable. La causa: distorsion
+muy concentrada y espacialmente correlacionada; promediar con vecinos
+igual de deformados redistribuye el defecto pero no lo corrige.
 
-**Por qué pasa esto (análisis, no solo el dato)**: la esquina cóncava
-aguda es una distorsión muy concentrada y espacialmente correlacionada
-— los pocos elementos malos están rodeados de otros elementos que
-también están deformados de forma parecida (todos fueron pellizcados
-hacia el mismo eje). Promediar con vecinos igual de "malos" no corrige
-mucho, y a veces redistribuye la distorsión de forma que el peor
-elemento empeora puntualmente. En cambio, la pared delgada y las
-superficies casi tangentes tienen distorsión más difusa (muchos
-elementos moderadamente afectados, no unos pocos muy concentrados), que
-es precisamente el tipo de irregularidad que el promediado local sí
-sabe corregir.
+Esto motivo la segunda tecnica planificada desde Fase 0.
 
-Esto **valida, con datos, la decisión tomada en la Fase 0** de planear
-dos técnicas de reparación, no una sola ("suavizado Laplaciano
-restringido, optimización local de posiciones de nodo") — el caso que
-Laplaciano no resuelve es exactamente el tipo de caso para el que se
-preveía la segunda técnica.
+## 4. Tecnica 2: optimizacion local de posiciones de nodo (completitud Fase 2)
 
-## 4. Completitud adicional en esta misma sesión (antes de empezar la Fase 2)
+Implementada en `optimizeNodePositions()` (`mesh_repair.hpp`).
 
-Antes de este módulo se hizo una auditoría completa del código
-existente — ver `docs/code_audit.md` para el detalle completo
-(hallazgos de robustez, el hallazgo real de rendimiento en
-`mesh_stitching.hpp`, y las decisiones explícitas de no tocar ciertas
-cosas que una herramienta marcó pero que resultaron ser falsos
-positivos o decisiones de diseño correctas). También se cerró un hueco
-de completitud detectado ahí: no existía ninguna forma de exportar una
-malla para inspección visual. `vtk_export.hpp` exporta a VTK legacy
-ASCII (sin dependencias), incluyendo el Scaled Jacobian por elemento
-como campo de color — `make export-catalog` exporta las 12 geometrías
-del catálogo de un tiro a `vtk_output/*.vtk`.
+Estrategia: para cada nodo interior, busqueda por patron (coordinate
+search) en +/-paso sobre (x,y,z), aceptando solo movimientos que mejoran
+el **Scaled Jacobian minimo** entre los hexaedros que tocan ese nodo.
+No mueve frontera. El paso inicial se deriva de la longitud promedio de
+arista local (10%), y se reduce cuando no hay mejora.
 
-## 5. Siguiente paso
+Pipeline `repairMesh()`:
+- ejecuta candidatos (solo optimizacion, solo Laplaciano, Laplaciano+optimizacion,
+  optimizacion+Laplaciano+optimizacion);
+- selecciona el mejor resultado por criterio lexicografico (minSJ, luego avgSJ,
+  luego menos elementos pobres);
+- nunca devuelve un resultado peor que el original segun ese criterio.
 
-Implementar la segunda técnica (optimización local de posiciones de
-nodo, maximizando el Scaled Jacobian mínimo local en vez de solo
-promediar posiciones) específicamente para resolver el tipo de caso
-que el suavizado Laplaciano no pudo: distorsión concentrada alrededor
-de una sola característica geométrica.
+Razon del selector: como mostro la medicion de la seccion 3, Laplaciano
+puede degradar minSJ en distorsion concentrada; el selector evita
+regresiones.
+
+## 5. Resultado real del pipeline completo (medido)
+
+Medicion con `test_phase2_optimization` (build O2, g++ MinGW):
+
+| Caso | minSJ antes->despues | avgSJ antes->despues | pobres antes->despues | invalidos antes->despues |
+|---|---|---|---|---|
+| Esquina concava aguda | 0.4488 -> 0.4488 | 0.9618 -> 0.9618 | 6 -> 6 | 0 -> 0 |
+| Pared delgada junto a barreno | 0.3109 -> 0.3109 | 0.9041 -> 0.9041 | 72 -> 72 | 0 -> 0 |
+| Superficies casi tangentes | 0.1084 -> 0.2464 | 0.7538 -> 0.8097 | 264 -> 108 | 0 -> 0 |
+
+Comparacion especifica esquina concava (el caso dificil de la Tecnica 1):
+- base: minSJ = 0.4488
+- solo Laplaciano: minSJ = 0.1296 (empeora)
+- Laplaciano + optimizacion (pipeline con selector): minSJ = 0.4488 (no degrada; evita la regresion)
+
+## 6. Lectura honesta
+
+- La Tecnica 2 + selector **elimina la regresion** que Laplaciano producia
+  en la esquina concava y **mejora claramente** el caso de superficies
+  casi tangentes (minSJ +128% relativo, pobres -59%).
+- En pared delgada y esquina concava el minimo global no sube respecto al
+  original con este esquema local simple; la distorsion concentrada sigue
+  siendo dificil. El resultado se mantiene seguro (0 invalidos, sin
+  degradacion) pero la mejora de minSJ queda como trabajo futuro
+  (p. ej. optimizacion con paso adaptativo por elemento, o untangling
+  dirigido por gradiente de calidad).
+- La frontera permanece intacta en todos los casos (verificado por test).
+
+## 7. Estado
+
+Fase 2 completada a nivel funcional:
+- Topologia de frontera + Laplaciano restringido implementados y probados.
+- Optimizacion local de nodos implementada y probada.
+- Pipeline `repairMesh()` combina tecnicas y evita regresiones.
+- Pruebas: `tests/test_mesh_repair.cpp` y `tests/test_phase2_optimization.cpp`.

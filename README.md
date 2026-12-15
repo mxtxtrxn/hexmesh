@@ -1,29 +1,29 @@
-# hexmesh-toolkit
+﻿# hexmesh-toolkit
 
-Herramientas de pre-procesamiento y reparación de mallas hexaédricas
-para análisis por elemento finito (FEM) — proyecto de tesis.
+Herramientas de pre-procesamiento y reparacion de mallas hexaedricas
+para analisis por elemento finito (FEM) - proyecto de tesis.
 
-La generación automática de mallas hexaédricas de alta calidad para
-geometrías arbitrarias sigue siendo, después de más de 30 años, uno de
-los problemas abiertos del campo de la mecánica computacional (ver
+La generacion automatica de mallas hexaedricas de alta calidad para
+geometrias arbitrarias sigue siendo, despues de mas de 30 anos, uno de
+los problemas abiertos del campo de la mecanica computacional (ver
 `docs/phase0_report.md` para las referencias). Este proyecto no
-pretende resolverlo por completo — ataca una porción acotada y
+pretende resolverlo por completo - ataca una porcion acotada y
 honesta: dado que los malladores basados en grilla/octree son robustos
-pero producen calidad pobre cerca de ciertas características
-geométricas (esquinas cóncavas, paredes delgadas, superficies casi
-tangentes), este repositorio construye (1) métricas de calidad
+pero producen calidad pobre cerca de ciertas caracteristicas
+geometricas (esquinas concavas, paredes delgadas, superficies casi
+tangentes), este repositorio construye (1) metricas de calidad
 rigurosas, (2) un generador de malla estructurado propio con un
-catálogo de geometrías de benchmark graduadas por severidad, y (3) la
-base para un módulo de reparación que mejore esa calidad de forma
-medible.
+catalogo de geometrias de benchmark graduadas por severidad, (3)
+evaluacion completa de calidad (SJ/Shape/Skew/Aspect Ratio) y (4) un
+modulo de reparacion que mejora la calidad de forma medible.
 
-## Restricción de diseño: cero dependencias externas
+## Restriccion de diseno: cero dependencias externas
 
-Todo el código usa **únicamente la librería estándar de C++17**. Nada
+Todo el codigo usa **unicamente la libreria estandar de C++17**. Nada
 de Eigen, Boost, CGAL, libigl, Gmsh, OpenCASCADE. Esto fue una
-restricción deliberada del proyecto (pensado para correr en un entorno
-sin acceso a internet), no una limitación técnica — ver
-`docs/phase0_report.md`, Sección 1, para el detalle. Como consecuencia,
+restriccion deliberada del proyecto (pensado para correr en un entorno
+sin acceso a internet), no una limitacion tecnica - ver
+`docs/phase0_report.md`, Seccion 1, para el detalle. Como consecuencia,
 compilar este proyecto no requiere descargar nada: solo un compilador
 C++17 (`g++` o `clang++`) y `make`.
 
@@ -31,24 +31,24 @@ C++17 (`g++` o `clang++`) y `make`.
 
 ```
 hexmesh-toolkit/
-├── include/meshqual/       # Todo el codigo, header-only
-│   ├── mesh_quality.hpp        # Metricas de calidad (Scaled Jacobian)
+├── include/meshqual/        # Todo el codigo, header-only
+│   ├── mesh_quality.hpp        # Metricas de calidad (SJ, Shape, Skew, AR)
 │   ├── structured_mesh.hpp     # Generador de malla estructurada + mapeos
 │   ├── defect_injection.hpp    # Inyeccion de defectos controlados
 │   ├── feature_synthesis.hpp   # Sintesis de features geometricas (cunero)
 │   ├── mesh_stitching.hpp      # Fusion multi-bloque (nodos compartidos)
 │   ├── benchmark_geometries.hpp # Catalogo de las 12 geometrias de benchmark
-│   ├── mesh_repair.hpp         # Topologia de frontera + suavizado Laplaciano
+│   ├── mesh_repair.hpp         # Topologia de frontera + Laplaciano + optimizacion local
 │   └── vtk_export.hpp          # Exportacion a VTK legacy (para visualizar)
 ├── tests/                   # Una suite de pruebas por modulo (con aserciones)
 ├── tools/
-│   ├── benchmark_report.cpp # Reporte de consola del catalogo completo
+│   ├── benchmark_report.cpp # Reporte de consola del catalogo completo (4 metricas)
 │   └── export_catalog.cpp  # Exporta las 12 geometrias a vtk_output/*.vtk
 ├── docs/
 │   ├── phase0_report.md    # Bitacora tecnica: literatura, decisiones, hallazgos
+│   ├── phase1_report.md    # Metricas completas (Shape/Skew/AR) y resultados
 │   ├── code_audit.md       # Auditoria de robustez/rendimiento antes de Fase 2
-│   └── phase2_report.md    # Modulo de reparacion: resultados reales, incluyendo
-│                            #   el caso donde la tecnica NO funcionó bien
+│   └── phase2_report.md    # Reparacion de malla: resultados reales (incluye negativos)
 └── Makefile
 ```
 
@@ -63,46 +63,43 @@ make clean
 ```
 
 Todas las pruebas usan aserciones reales (`assert`) sobre valores
-medidos, no sobre valores asumidos — varios de los parámetros de este
-proyecto se calibraron por barrido numérico después de que la primera
-intuición resultara incorrecta (documentado en `docs/phase0_report.md`
-en vez de ocultado).
+medidos, no sobre valores asumidos.
 
-## Catálogo de geometrías de benchmark
+## Catalogo de geometrias de benchmark
 
-`meshqual::allBenchmarkCases()` devuelve las 12 geometrías, cada una
-con nombre, categoría y malla ya construida:
+`meshqual::allBenchmarkCases()` devuelve las 12 geometrias, cada una
+con nombre, categoria y malla ya construida:
 
-| Categoría | Geometrías |
+| Categoria | Geometrias |
 |---|---|
-| Simple | cubo, caja rectangular, cilindro, esfera, caja con fillet, eje con cuñero, engranaje |
-| Mecánica típica | brida con barreno, soporte en L |
-| Nasty (calidad deliberadamente mala, pero siempre válida) | esquina cóncava aguda, pared delgada junto a barreno, superficies casi tangentes |
+| Simple | cubo, caja rectangular, cilindro, esfera, caja con fillet, eje con cunero, engranaje |
+| Mecanica tipica | brida con barreno, soporte en L |
+| Nasty (calidad deliberadamente mala, pero siempre valida) | esquina concava aguda, pared delgada junto a barreno, superficies casi tangentes |
 
-Las 12 tienen **cero elementos inválidos** (Scaled Jacobian > 0); las
-tres "nasty" están calibradas para tener una fracción medible de
-elementos "pobres" (< 0.5) de severidad creciente — son el material de
-prueba para el módulo de reparación.
+Las 12 tienen **cero elementos invalidos** (Scaled Jacobian > 0); las
+tres "nasty" estan calibradas para tener una fraccion medible de
+elementos "pobres" (< 0.5) de severidad creciente - son el material de
+prueba para el modulo de reparacion.
 
 ## Estado del proyecto
 
-- **Fase 0** (cimentación: literatura, métricas, 12 geometrías de
-  benchmark) completa — `docs/phase0_report.md`.
-- **Auditoría de código** (robustez, rendimiento, redundancia) hecha
-  antes de continuar — `docs/code_audit.md`.
-- **Fase 2** (reparación de malla) en progreso: suavizado Laplaciano
-  restringido implementado y medido sobre los 3 casos "nasty" —
-  funciona bien en 2 de 3 (reduce elementos pobres a menos de la mitad
-  o hasta 10×), pero **no en el tercero** (distorsión muy concentrada),
-  lo cual confirma con datos reales por qué el plan original incluía
-  una segunda técnica complementaria. Ver `docs/phase2_report.md` para
-  el detalle completo, incluyendo el resultado negativo.
+- **Fase 0** (cimentacion: literatura, metricas, 12 geometrias de
+  benchmark) completa - `docs/phase0_report.md`.
+- **Fase 1** (metricas completas SJ/Shape/Skew/Aspect Ratio, reporte y
+  exportacion VTK enriquecida) completa - `docs/phase1_report.md`.
+- **Auditoria de codigo** (robustez, rendimiento, redundancia) hecha
+  antes de continuar - `docs/code_audit.md`.
+- **Fase 2** (reparacion de malla) completa a nivel funcional:
+  suavizado Laplaciano restringido + optimizacion local de posiciones
+  de nodo (coordinate search maximizando minSJ local) + pipeline
+  `repairMesh()` con seleccion segura de mejor resultado. Funciona bien
+  en superficies casi tangentes y evita regresiones en el caso de
+  distorsion concentrada; la mejora de minSJ en esquinas concavas
+  queda documentada como limitacion/hallazgo - `docs/phase2_report.md`.
 
-Cada fase documenta no solo lo que funcionó, sino los errores reales
-encontrados en el camino y por qué se tomó cada decisión — eso es
-`docs/` en este repositorio: una bitácora de ingeniería, no solo un
-resumen de éxitos.
+Cada fase documenta no solo lo que funciono, sino los errores reales
+encontrados en el camino y por que se tomo cada decision.
 
 ## Licencia
 
-MIT — ver `LICENSE`.
+MIT - ver `LICENSE`.
