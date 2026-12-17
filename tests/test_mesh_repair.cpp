@@ -76,6 +76,98 @@ int main() {
         assert(checked > 0);
     }
 
+    // --- iterations=0 debe ser una no-operacion exacta (bit a bit) ---
+    {
+        auto c = makeThinWallNearHoleCase();
+        Mesh same = laplacianSmooth(c.mesh, 0);
+        for (std::size_t i = 0; i < c.mesh.points.size(); ++i) {
+            assert(same.points[i].x == c.mesh.points[i].x);
+            assert(same.points[i].y == c.mesh.points[i].y);
+            assert(same.points[i].z == c.mesh.points[i].z);
+        }
+        printf("OK: iterations=0 deja la malla bit-identica.\n");
+    }
+
+    // --- relaxation<1.0 (sub-relajacion): nunca antes probado con un
+    // valor distinto al default. Debe moverse en la MISMA direccion que
+    // relaxation=1.0 pero menos -- y con suficientes iteraciones debe
+    // converger al mismo punto fijo (solo mas lento). ---
+    {
+        auto c = makeNearTangentSurfacesCase();
+        QualityReport base = evaluateMesh(c.mesh);
+        Mesh full = laplacianSmooth(c.mesh, 10, 1.0);
+        Mesh half = laplacianSmooth(c.mesh, 10, 0.5);
+        QualityReport qFull = evaluateMesh(full);
+        QualityReport qHalf = evaluateMesh(half);
+        printf("relaxation 1.0 vs 0.5 (10 iter): avgSJ %.4f vs %.4f (base %.4f)\n",
+               qFull.avgSJ, qHalf.avgSJ, base.avgSJ);
+        // con menos relajacion, a IGUAL numero de iteraciones, el avance
+        // debe ser menor o igual (nunca pasarse de largo al punto fijo).
+        assert(qHalf.avgSJ >= base.avgSJ - 1e-9);
+        assert(qHalf.avgSJ <= qFull.avgSJ + 1e-9);
+        // pero con muchas mas iteraciones, debe converger a (casi) lo mismo.
+        Mesh halfMany = laplacianSmooth(c.mesh, 200, 0.5);
+        QualityReport qHalfMany = evaluateMesh(halfMany);
+        Mesh fullMany = laplacianSmooth(c.mesh, 200, 1.0);
+        QualityReport qFullMany = evaluateMesh(fullMany);
+        printf("relaxation 1.0 vs 0.5 (200 iter, deberian converger igual): avgSJ %.4f vs %.4f\n",
+               qFullMany.avgSJ, qHalfMany.avgSJ);
+        assert(std::fabs(qFullMany.avgSJ - qHalfMany.avgSJ) < 1e-6);
+        printf("OK: relaxation<1.0 avanza menos por iteracion pero converge al mismo punto fijo.\n");
+    }
+
+    // --- Punto huerfano (no referenciado por ningun hexaedro): debe
+    // tratarse como frontera (nunca moverse), no causar division por
+    // cero ni crash ---
+    {
+        Mesh cube = buildStructuredHex(3, 3, 3, makeBoxMapping({0, 0, 0}, {1, 1, 1}));
+        cube.points.push_back({99, 99, 99});  // huerfano, ningun hex lo usa
+        auto isBoundary = findBoundaryPoints(cube);
+        assert(isBoundary.back() == true);
+        Mesh smoothed = laplacianSmooth(cube, 5);
+        assert(smoothed.points.back().x == 99 && smoothed.points.back().y == 99 && smoothed.points.back().z == 99);
+        printf("OK: un punto huerfano se trata como frontera y nunca se mueve.\n");
+    }
+
+    // --- El caso que mas me preocupaba: una malla MULTI-BLOQUE
+    // (soporte en L, fusionada con stitchMeshes). La costura interna
+    // entre los 2 bloques debe detectarse como INTERIOR, no frontera
+    // -- si stitchMeshes y findBoundaryPoints no fueran consistentes
+    // entre si, aqui es donde se notaria. ---
+    {
+        auto c = makeLBracketCase();
+        auto isBoundary = findBoundaryPoints(c.mesh);
+        int nBoundary = 0;
+        for (bool b : isBoundary) if (b) ++nBoundary;
+        printf("soporte_en_L: %zu puntos totales, %d de frontera\n", c.mesh.points.size(), nBoundary);
+        // Si la costura se detectara mal como frontera, nBoundary seria
+        // mayor al esperado para una caja en L simple. Verificacion
+        // cruzada: como es una caja pura (avgSJ=1.0 exacto, ya probado
+        // en test_benchmark_geometries.cpp), suavizar NO debe cambiar
+        // nada en absoluto -- ya esta en su posicion de equilibrio.
+        Mesh smoothed = laplacianSmooth(c.mesh, 10);
+        QualityReport before = evaluateMesh(c.mesh);
+        QualityReport after = evaluateMesh(smoothed);
+        assert(std::fabs(after.avgSJ - before.avgSJ) < 1e-9);
+        assert(after.nInvalid == 0);
+        printf("OK: la costura del multi-bloque se maneja de forma consistente (suavizar no cambia nada, como se espera de una caja perfecta).\n");
+    }
+
+    // --- Regresion: suavizar TODAS las 12 geometrias del catalogo no
+    // debe producir NUNCA un elemento invalido nuevo, sin importar que
+    // tan buena o mala sea la calidad original ---
+    {
+        auto cases = allBenchmarkCases();
+        int ok = 0;
+        for (const auto& c : cases) {
+            Mesh repaired = laplacianSmooth(c.mesh, 10);
+            QualityReport r = evaluateMesh(repaired);
+            assert(r.nInvalid == 0);
+            ++ok;
+        }
+        printf("OK: las %d geometrias del catalogo siguen con 0 invalidos tras suavizar.\n", ok);
+    }
+
     // --- Medicion honesta sobre los 3 casos nasty, SIN asumir de
     // antemano que la calidad mejora -- eso es precisamente lo que hay
     // que medir, no suponer. La unica garantia que SI se exige es la

@@ -44,5 +44,11 @@ export-catalog: $(BUILD) tools/export_catalog.cpp $(HDRS)
 	$(CXX) $(CXXFLAGS) -o $(BUILD)/export_catalog tools/export_catalog.cpp
 	./$(BUILD)/export_catalog
 
+# Tabla de consola: calidad antes/despues de suavizado Laplaciano sobre
+# las 12 geometrias del catalogo.
+repair-report: $(BUILD) tools/repair_report.cpp $(HDRS)
+	$(CXX) $(CXXFLAGS) -o $(BUILD)/repair_report tools/repair_report.cpp
+	./$(BUILD)/repair_report
+
 clean:
 	rm -rf $(BUILD) vtk_output

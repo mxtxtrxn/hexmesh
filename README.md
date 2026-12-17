@@ -43,7 +43,8 @@ hexmesh-toolkit/
 ├── tests/                   # Una suite de pruebas por modulo (con aserciones)
 ├── tools/
 │   ├── benchmark_report.cpp # Reporte de consola del catalogo completo
-│   └── export_catalog.cpp  # Exporta las 12 geometrias a vtk_output/*.vtk
+│   ├── repair_report.cpp   # Antes/despues de reparacion sobre el catalogo
+│   └── export_catalog.cpp  # Exporta original + reparada de cada geometria
 ├── docs/
 │   ├── phase0_report.md    # Bitacora tecnica: literatura, decisiones, hallazgos
 │   ├── code_audit.md       # Auditoria de robustez/rendimiento antes de Fase 2
@@ -58,7 +59,8 @@ hexmesh-toolkit/
 make test             # build optimizado + corre todas las suites
 make test-sanitize    # igual, pero con AddressSanitizer/UBSan activos
 make report           # tabla de calidad de las 12 geometrias del catalogo
-make export-catalog   # exporta las 12 a vtk_output/*.vtk (abrir con ParaView/VisIt)
+make repair-report     # tabla antes/despues de suavizado Laplaciano (Fase 2)
+make export-catalog   # exporta las 12 a vtk_output/*.vtk, con version "_repaired"
 make clean
 ```
 
@@ -91,12 +93,16 @@ prueba para el módulo de reparación.
 - **Auditoría de código** (robustez, rendimiento, redundancia) hecha
   antes de continuar — `docs/code_audit.md`.
 - **Fase 2** (reparación de malla) en progreso: suavizado Laplaciano
-  restringido implementado y medido sobre los 3 casos "nasty" —
-  funciona bien en 2 de 3 (reduce elementos pobres a menos de la mitad
-  o hasta 10×), pero **no en el tercero** (distorsión muy concentrada),
-  lo cual confirma con datos reales por qué el plan original incluía
-  una segunda técnica complementaria. Ver `docs/phase2_report.md` para
-  el detalle completo, incluyendo el resultado negativo.
+  restringido implementado y medido sobre las 12 geometrías del
+  catálogo — funciona bien en la mayoría (hasta 10× menos elementos
+  pobres), pero **no en distorsión muy concentrada** (esquina cóncava
+  aguda) y empeora levemente el promedio en 2 casos ya buenos, lo cual
+  confirma con datos reales por qué el plan original incluía una
+  segunda técnica complementaria. Se revisó además robustez,
+  redundancia y rendimiento de todo lo nuevo (un intento de
+  optimización se midió, no ayudó, y se revirtió). Ver
+  `docs/phase2_report.md` para el detalle completo, incluyendo ambos
+  resultados negativos.
 
 Cada fase documenta no solo lo que funcionó, sino los errores reales
 encontrados en el camino y por qué se tomó cada decisión — eso es

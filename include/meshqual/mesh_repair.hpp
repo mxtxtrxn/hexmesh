@@ -52,6 +52,19 @@ inline constexpr std::array<std::array<int, 2>, 12> kHexEdges = {{
 // interior (false). Un punto sin ningun hexaedro que lo use (indice
 // huerfano) queda marcado como frontera por seguridad (nunca se mueve
 // algo cuya conectividad no se entiende).
+//
+// NOTA sobre la eleccion de std::map (no unordered_map): se intento
+// cambiar a unordered_map con un hash propio (el mismo mezclador que
+// arreglo el rendimiento de mesh_stitching.hpp), esperando la misma
+// mejora. Medido con cuidado (no solo asumido): en una caja
+// estructurada de 68 mil y 227 mil puntos, unordered_map+hash+reserve
+// resulto 15-50% MAS LENTO que std::map, no mas rapido -- el costo de
+// mezclar 4 enteros con un buen mezclador supera, en este caso, lo que
+// se ahorra pasando de O(log n) a O(1) amortizado, porque comparar un
+// array<int,4> (la operacion que usa std::map) es barato. A la escala
+// real del proyecto (cientos a pocos miles de elementos) la diferencia
+// es de microsegundos, irrelevante de cualquier forma -- se revirtio a
+// std::map por ser igual de rapido o mas, y mas simple.
 inline std::vector<bool> findBoundaryPoints(const Mesh& mesh) {
     auto canonical = [](std::array<int, 4> f) {
         std::sort(f.begin(), f.end());
