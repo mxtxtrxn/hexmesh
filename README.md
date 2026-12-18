@@ -39,6 +39,8 @@ hexmesh-toolkit/
 │   ├── mesh_stitching.hpp      # Fusion multi-bloque (nodos compartidos)
 │   ├── benchmark_geometries.hpp # Catalogo de las 12 geometrias de benchmark
 │   ├── mesh_repair.hpp         # Topologia de frontera + suavizado Laplaciano
+│   ├── mesh_optimization.hpp   # Reposicionamiento local por busqueda de patron
+│   ├── hash_utils.hpp          # Mezclador de hash compartido (ver code_audit.md)
 │   └── vtk_export.hpp          # Exportacion a VTK legacy (para visualizar)
 ├── tests/                   # Una suite de pruebas por modulo (con aserciones)
 ├── tools/
@@ -92,17 +94,18 @@ prueba para el módulo de reparación.
   benchmark) completa — `docs/phase0_report.md`.
 - **Auditoría de código** (robustez, rendimiento, redundancia) hecha
   antes de continuar — `docs/code_audit.md`.
-- **Fase 2** (reparación de malla) en progreso: suavizado Laplaciano
-  restringido implementado y medido sobre las 12 geometrías del
-  catálogo — funciona bien en la mayoría (hasta 10× menos elementos
-  pobres), pero **no en distorsión muy concentrada** (esquina cóncava
-  aguda) y empeora levemente el promedio en 2 casos ya buenos, lo cual
-  confirma con datos reales por qué el plan original incluía una
-  segunda técnica complementaria. Se revisó además robustez,
-  redundancia y rendimiento de todo lo nuevo (un intento de
-  optimización se midió, no ayudó, y se revirtió). Ver
-  `docs/phase2_report.md` para el detalle completo, incluyendo ambos
-  resultados negativos.
+- **Fase 2** (reparación de malla): dos técnicas implementadas y
+  comparadas con datos reales, no solo una. Suavizado Laplaciano
+  funciona bien en distorsión difusa (hasta 10× menos elementos
+  pobres) pero puede empeorar el peor elemento. Optimización local por
+  búsqueda de patrón nunca empeora, pero se queda atascada cuando el
+  problema está en la frontera (verificado exhaustivamente: 6
+  direcciones, 26 direcciones, 12 mil muestras aleatorias — 0.4488 ya
+  es el óptimo real) o necesita corrección coordinada multi-punto
+  (verificado con hasta 60 rondas, sin cambio). Ninguna técnica
+  domina a la otra — se documenta cuál usar según el tipo de
+  distorsión. Ver `docs/phase2_report.md` para la comparación completa,
+  con los tres resultados negativos incluidos, no ocultados.
 
 Cada fase documenta no solo lo que funcionó, sino los errores reales
 encontrados en el camino y por qué se tomó cada decisión — eso es

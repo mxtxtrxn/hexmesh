@@ -159,10 +159,91 @@ habían quedado sin probar en `mesh_repair.hpp`:
    (`<nombre>_repaired.vtk` junto a cada `<nombre>.vtk`, para comparar
    antes/después en el mismo visor).
 
-## 5. Siguiente paso
+## 5. Segunda técnica: optimización local de posiciones de nodo
 
-Implementar la segunda técnica (optimización local de posiciones de
-nodo, maximizando el Scaled Jacobian mínimo local en vez de solo
-promediar posiciones) específicamente para resolver el tipo de caso
-que el suavizado Laplaciano no pudo: distorsión concentrada alrededor
-de una sola característica geométrica.
+`mesh_optimization.hpp`: para cada punto interior, busca por patrón
+(Hooke-Jeeves — probar 6 direcciones cartesianas, quedarse con la
+mejor si mejora, reducir el paso si ninguna mejora) la posición que
+maximiza la calidad **mínima** entre los hexaedros que lo usan como
+vértice. A diferencia del Laplaciano, esta técnica sí conoce la
+calidad: un movimiento solo se acepta si mejora.
+
+### 5.1 Garantía real, verificada (no la misma que el Laplaciano)
+
+Sobre las 12 geometrías del catálogo: la optimización **nunca empeora
+el `minSJ` respecto a su propia entrada**, y nunca crea elementos
+inválidos. Esta es una garantía que el suavizado Laplaciano explícitamente
+NO tiene (ver Sección 3).
+
+### 5.2 Pero no es la solución universal — tres investigaciones a fondo
+
+**Esquina cóncava aguda**: la optimización sola dejó la malla **sin
+ningún cambio** (minSJ 0.4488→0.4488, ni un solo punto se movió en toda
+la malla de 847 puntos). Investigación: el peor elemento tiene 7 de 8
+vértices en la frontera (nunca se mueven) — solo 1 vértice interior
+disponible. Se probó exhaustivamente si ESE único vértice tenía alguna
+mejora posible: 6 direcciones cartesianas (todas peores), 26
+direcciones del cubo 3×3×3 (todas peores), y 12,000 muestras aleatorias
+en 6 escalas de radio distintas (ninguna mejor). **Conclusión
+verificada, no asumida**: 0.4488 ya es el óptimo real para ese punto —
+no existe ninguna reparación posible sin mover la frontera.
+
+**Pared delgada junto a barreno**: sorpresa distinta. Aquí los
+elementos pobres tienen en promedio 5 de 8 vértices interiores
+(movibles) — no están bloqueados por la frontera. Y sin embargo, la
+optimización sola **tampoco encontró ninguna mejora**, ni con 3 sweeps
+ni con 60. La explicación: la distorsión del squeeze oblicuo afecta a
+muchos puntos vecinos de forma correlacionada — cualquier punto
+individual, visto en aislamiento, ya está en un óptimo local, porque
+todos sus vecinos están igual de desplazados. La corrección real
+necesitaría mover **varios puntos a la vez, coordinadamente** — algo
+que una búsqueda punto-por-punto, sin importar cuántas rondas se le
+den, no puede descubrir por construcción.
+
+**Superficies casi tangentes**: aquí SÍ mejora (264→53 elementos
+pobres), aunque menos que el Laplaciano en el mismo caso (264→28).
+
+### 5.3 Tabla comparativa completa
+
+| Caso | Original (pobres) | Laplaciano | Optimización | Combinado (Lap.→Opt.) |
+|---|---|---|---|---|
+| Esquina cóncava aguda | 6 | 6 (peor minSJ: 0.449→0.130) | 6 (sin cambio) | 21 (peor: hereda el daño de Laplaciano) |
+| Pared delgada junto a barreno | 72 | **32** | 72 (sin cambio) | — |
+| Superficies casi tangentes | 264 | **28** | 53 | — |
+
+**Conclusión honesta**: en estos 3 casos concretos, el Laplaciano
+simple logra más reducción absoluta de elementos pobres que la
+optimización local de un solo punto — pero la optimización ofrece algo
+que el Laplaciano no puede prometer nunca: la garantía de no empeorar.
+Encadenar Laplaciano→Optimización **no ayuda** cuando Laplaciano ya
+dañó el peor elemento, porque la optimización solo evita daño
+*adicional* desde donde la deja Laplaciano, no repara el daño ya hecho.
+
+**Recomendación práctica para el pipeline**: no hay una técnica
+universalmente mejor; ambas se complementan por sus garantías
+distintas, no por ser intercambiables. Un pipeline razonable corre
+ambas por separado sobre la malla ORIGINAL (nunca encadenadas a
+ciegas) y se queda con el resultado de mejor `minSJ` para cada caso —
+o, si se necesita la garantía de "nunca empeora" sobre lo que ya se
+tiene, usa la optimización como paso final.
+
+**Lo que ninguna de las dos puede resolver**: cuando el elemento
+pobre está dominado por vértices de frontera (esquina cóncava) o
+necesita corrección coordinada multi-punto (pared delgada), hace falta
+una tercera técnica genuinamente distinta — mover la frontera misma de
+forma controlada (manteniendo la geometría real, p.ej. reubicación
+tangencial a lo largo de la superficie), o resolver un problema de
+optimización conjunto sobre varios puntos a la vez en vez de uno por
+uno. Queda fuera del alcance de esta sesión, documentado para quien
+continúe.
+
+## 6. Siguiente paso
+
+Dos técnicas de reparación implementadas, medidas y comparadas
+honestamente — ninguna resuelve todos los casos, y ahora se entiende
+*por qué* en cada caso (dominado por frontera vs. necesita corrección
+coordinada). La continuación natural es una tercera técnica que ataque
+esas dos limitaciones específicas: optimización conjunta multi-punto
+(no secuencial) para el caso de pared delgada, y reubicación tangencial
+de frontera (preservando la geometría real) para el caso de esquina
+cóncava.
