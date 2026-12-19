@@ -28,6 +28,18 @@
 
 namespace meshqual {
 
+// Las 6 direcciones cartesianas de busqueda. Movida a nivel de
+// namespace (inline constexpr) por consistencia con kHexNeighbors,
+// kHexFaces, kHexEdges y kVtkHexahedronType en los demas modulos --
+// antes vivia como 'static constexpr' local dentro de
+// optimizeNodePositions, lo cual tambien es seguro ante ODR (garantia
+// del estandar para statics locales en funciones inline, confirmado
+// enlazando dos .cpp que incluyen este header), pero esta forma es mas
+// facil de verificar de un vistazo sin tener que recordar esa regla.
+inline constexpr std::array<Vec3, 6> kSearchDirections = {{
+    {1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}
+}};
+
 // Para cada punto, la lista de hexaedros (por indice) que lo usan como
 // vertice. Necesario para saber que elementos se ven afectados al
 // mover un punto -- y, por construccion, SOLO esos: un hexaedro que no
@@ -95,10 +107,6 @@ inline Mesh optimizeNodePositions(const Mesh& mesh, int sweeps = 3,
     std::vector<std::vector<int>> incident = buildIncidentHexes(mesh);
     std::vector<std::vector<int>> adjacency = buildPointAdjacency(mesh);
 
-    static constexpr std::array<Vec3, 6> kDirections = {{
-        {1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}
-    }};
-
     for (int sweep = 0; sweep < sweeps; ++sweep) {
         for (std::size_t i = 0; i < out.points.size(); ++i) {
             if (isBoundary[i] || incident[i].empty() || adjacency[i].empty()) {
@@ -127,7 +135,7 @@ inline Mesh optimizeNodePositions(const Mesh& mesh, int sweeps = 3,
                 double bestQuality = currentQuality;
                 bool improved = false;
 
-                for (const auto& dir : kDirections) {
+                for (const auto& dir : kSearchDirections) {
                     out.points[i] = original + dir * step;
                     double q = minQualityAmong(out, incident[i]);
                     if (q > bestQuality) {

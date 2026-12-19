@@ -219,6 +219,17 @@ Encadenar Laplaciano→Optimización **no ayuda** cuando Laplaciano ya
 dañó el peor elemento, porque la optimización solo evita daño
 *adicional* desde donde la deja Laplaciano, no repara el daño ya hecho.
 
+**Matiz adicional** (visible en `make repair-report`, que compara por
+`minSJ` en vez de por conteo de pobres): por la métrica del **peor
+elemento único**, la optimización empata o gana en las 12 geometrías
+del catálogo, sin excepción — es la garantía de diseño funcionando.
+Pero por **cantidad total de elementos pobres**, el Laplaciano gana en
+`superficies_casi_tangentes` (28 vs 53). Son métricas distintas que
+pueden favorecer técnicas distintas: "optimización" para proteger el
+peor caso, "Laplaciano" para minimizar cuántos elementos quedan mal.
+Cuál importa depende de qué le vaya a pasar a esa malla despues (un
+solver FEM suele ser tan sensible al peor elemento como al promedio).
+
 **Recomendación práctica para el pipeline**: no hay una técnica
 universalmente mejor; ambas se complementan por sus garantías
 distintas, no por ser intercambiables. Un pipeline razonable corre

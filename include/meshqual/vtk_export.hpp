@@ -71,7 +71,12 @@ inline void writeVTK(const Mesh& mesh, const std::string& path,
         for (const auto& h : mesh.hexes) {
             HexVerts v{};
             for (int i = 0; i < 8; ++i) {
-                v[static_cast<std::size_t>(i)] = mesh.points.at(h.at(static_cast<std::size_t>(i)));
+                // Cast anidado completo (consistente con evaluateMesh en
+                // mesh_quality.hpp) -- faltaba el cast del resultado de
+                // h.at() antes de usarlo como indice de mesh.points.at(),
+                // detectado con -Wsign-conversion.
+                v[static_cast<std::size_t>(i)] =
+                    mesh.points.at(static_cast<std::size_t>(h.at(static_cast<std::size_t>(i))));
             }
             out << elementScaledJacobian(v) << "\n";
         }

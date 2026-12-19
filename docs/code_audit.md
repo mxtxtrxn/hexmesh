@@ -1,5 +1,13 @@
 # Auditoría de código — antes de Fase 2
 
+**Nota**: este documento tiene 3 rondas de auditoría, hechas en
+distintos momentos. La Sección hasta el final de "5. Qué se
+re-verificó" es la Ronda 1 (antes de escribir `mesh_repair.hpp`). La
+Ronda 2 (robustez/rendimiento de la Fase 2 en sí) quedó documentada en
+`docs/phase2_report.md` Secciones 3c y 4. La Ronda 3 (revisión integral
+tras la segunda técnica de reparación) está al final de este
+documento, Sección 6.
+
 Hecha con herramientas reales (`cppcheck --enable=all`, compilación con
 `-Wall -Wextra -Wpedantic`, AddressSanitizer/UBSan, y pruebas de
 escalamiento con medición de tiempo y memoria), no solo relectura. Cada
@@ -106,3 +114,79 @@ geometrías del catálogo siguen dando exactamente los mismos números que
 antes de esta auditoría (ningún `assert` nuevo se disparó con los
 parámetros ya usados en el proyecto — las precondiciones que agregamos
 eran, en efecto, las que el código ya respetaba implícitamente).
+
+## 6. Ronda 3 — revisión integral tras la segunda técnica de reparación
+
+Pedido explícito: vulnerabilidades, funcionalidad, bugs, **conflictos
+de variables**, y escalabilidad. Los dos primeros ángulos ya se habían
+cubierto en rondas anteriores; esta ronda se concentró en los dos
+nuevos.
+
+### 6.1 Conflicto de variables — dos sentidos distintos, ambos revisados
+
+**Shadowing** (una variable local tapando una de alcance externo):
+se recompilaron los 10 headers con `-Wshadow` (nunca usado antes),
+además de `-Wconversion -Wsign-conversion -Wnull-dereference
+-Wdouble-promotion`. Encontrado: `vtk_export.hpp` le faltaba un cast
+anidado (`mesh.points.at(h.at(i))` sin convertir el resultado de
+`h.at()` a `std::size_t` antes de usarlo como índice) — inconsistente
+con el mismo patrón en `mesh_quality.hpp` y `mesh_optimization.hpp`,
+que sí lo tienen completo. Corregido. Tras el fix, los 10 headers
+compilan limpios con ese conjunto de banderas.
+
+**Riesgo de ODR** (que dos `.cpp` que incluyen el mismo header violen
+la regla de una sola definición): se revisaron todas las variables
+`constexpr` a nivel de namespace — todas son `inline constexpr`
+excepto `kDirections` en `mesh_optimization.hpp`, que era `static
+constexpr` **local a una función** `inline`. Esto es seguro por una
+garantía distinta del estándar (todas las instancias de un `static`
+local dentro de una función `inline` se tratan como una sola, sin
+importar en cuántos `.cpp` se incluya) — se confirmó compilando dos
+`.cpp` separados que incluyen el header y enlazándolos juntos, sin
+error de "definición múltiple". No era un bug, pero se movió a nivel
+de namespace como `inline constexpr` (renombrada `kSearchDirections`)
+de cualquier forma, por consistencia con las otras constantes del
+proyecto — para que nadie tenga que volver a verificar esa regla del
+estándar al leer el código.
+
+**Colisión de nombres entre módulos**: se compilaron los 10 headers
+juntos en un solo archivo (`#include` de todos) — compila limpio, sin
+ningún error de redefinición. Una búsqueda adicional de nombres
+repetidos (`makeGearMapping`, `elementScaledJacobian`, etc.) confirmó
+que las coincidencias eran ruido de búsqueda (una definición + su uso
+en otro archivo), no definiciones duplicadas reales.
+
+### 6.2 Escalabilidad de `mesh_optimization.hpp` (nunca medida hasta ahora)
+
+Medido de 343 a 24,389 puntos: el costo por punto sube de ~22 a ~57
+microsegundos y se **estabiliza** ahí (no sigue creciendo) — consistente
+con comportamiento lineal, el costo de arranque (construir topología)
+dominando a tamaños chicos y diluyéndose a tamaños grandes. Sin
+hallazgo de escalamiento súper-lineal como el que sí apareció (y se
+resolvió) en `mesh_stitching.hpp` en la Ronda 1.
+
+### 6.3 Funcionalidad — hallazgo real de incoherencia, corregido
+
+`tools/repair_report.cpp` y `tools/export_catalog.cpp` solo usaban
+`laplacianSmooth()` — quedaron escritos antes de que existiera
+`mesh_optimization.hpp` y nunca se actualizaron. Alguien corriendo
+`make repair-report` habría visto solo la mitad de lo que el proyecto
+ya hace. Corregido: ambas herramientas ahora corren **las dos**
+técnicas y las muestran lado a lado (incluyendo una columna "mejor"
+en `repair_report.cpp`, y tres variantes de archivo .vtk por geometría
+en `export_catalog.cpp`).
+
+De paso, esto reveló un matiz que no se había documentado: por la
+métrica del peor elemento (`minSJ`), la optimización empata o gana en
+las 12 geometrías sin excepción (la garantía de diseño, visible por
+primera vez en una tabla comparativa limpia) — pero por conteo total
+de elementos pobres, el Laplaciano sigue ganando en
+`superficies_casi_tangentes`. Ver `docs/phase2_report.md` Sección 5.3.
+
+### 6.4 Qué se re-verificó
+
+Las 8 suites de prueba completas, con sanitizers, después de cada
+cambio de esta ronda — mismos resultados en las 12 geometrías del
+catálogo que antes de empezar (el fix de `vtk_export.hpp` y el
+reordenamiento de `kSearchDirections` no cambian ningún número, solo
+corrigen estilo/consistencia).
