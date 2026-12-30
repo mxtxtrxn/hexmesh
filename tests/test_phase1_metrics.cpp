@@ -7,6 +7,7 @@
 #include <cassert>
 #include <cstdio>
 #include <cmath>
+#include <limits>
 
 using namespace meshqual;
 
@@ -116,6 +117,54 @@ int main() {
                         c.name.c_str(), r.minSJ, r.avgSJ, r.minShape, r.maxSkew, r.maxAR);
         }
         assert(cases.size() == 12);
+    }
+
+    // --- Invariancia a la escala en las 4 metricas: una caja diminuta
+    // perfecta debe dar SJ=1, Shape=1, Skew=0, AR=1 y 0 invalidos. Antes
+    // SJ y Shape comparaban contra epsilon absoluto y marcaban como
+    // invalidos elementos validos de escala ~1e-5 o menor. ---
+    {
+        HexVerts tiny = {{
+            {0, 0, 0}, {1e-9, 0, 0}, {1e-9, 1e-9, 0}, {0, 1e-9, 0},
+            {0, 0, 1e-9}, {1e-9, 0, 1e-9}, {1e-9, 1e-9, 1e-9}, {0, 1e-9, 1e-9}
+        }};
+        std::printf("cubo 1e-9: SJ=%.9f Shape=%.9f Skew=%.9f AR=%.9f\n",
+                    elementScaledJacobian(tiny), elementShape(tiny),
+                    elementSkew(tiny), elementAspectRatio(tiny));
+        assert(approx(elementScaledJacobian(tiny), 1.0));
+        assert(approx(elementShape(tiny), 1.0));
+        assert(approx(elementSkew(tiny), 0.0));
+        assert(approx(elementAspectRatio(tiny), 1.0));
+
+        Mesh tinyMesh = buildStructuredHex(2, 2, 2, makeBoxMapping({0, 0, 0}, {1e-5, 1e-5, 1e-5}));
+        QualityReport rt = evaluateMesh(tinyMesh);
+        std::printf("malla cubo lado 1e-5: minSJ=%.6f minShape=%.6f maxSkew=%.6f maxAR=%.6f inv=%d\n",
+                    rt.minSJ, rt.minShape, rt.maxSkew, rt.maxAR, rt.nInvalid);
+        assert(rt.nInvalid == 0);
+        assert(approx(rt.minSJ, 1.0));
+        assert(approx(rt.minShape, 1.0));
+        assert(approx(rt.maxSkew, 0.0));
+        assert(approx(rt.maxAR, 1.0));
+    }
+
+    // --- Coordenadas NaN: un elemento con un vertice no finito debe
+    // contar como invalido en TODAS las metricas (no como aceptable). ---
+    {
+        Mesh m = buildStructuredHex(2, 2, 2, makeBoxMapping({0, 0, 0}, {1, 1, 1}));
+        m.points[13] = {std::numeric_limits<double>::quiet_NaN(),
+                        std::numeric_limits<double>::quiet_NaN(),
+                        std::numeric_limits<double>::quiet_NaN()};  // centro: lo tocan los 8 hexaedros
+        QualityReport r = evaluateMesh(m);
+        std::printf("cubo con centro NaN: inv=%d acept=%d minSJ=%.3f minShape=%.3f maxSkew=%.3f maxAR=%.3f\n",
+                    r.nInvalid, r.nAcceptable, r.minSJ, r.minShape, r.maxSkew, r.maxAR);
+        assert(r.nInvalid == 8);
+        assert(r.nAcceptable == 0);
+        assert(r.minSJ == 0.0);
+        assert(r.minShape == 0.0);
+        assert(r.maxSkew == 1.0);
+        assert(std::isinf(r.maxAR));
+        assert(r.nARPoor == 8);
+        assert(!std::isnan(r.minSJ) && !std::isnan(r.avgSJ) && !std::isnan(r.minShape));
     }
 
     std::printf("\nTodas las pruebas de metricas Fase 1 pasaron.\n");

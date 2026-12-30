@@ -3,10 +3,12 @@
 #include "meshqual/mesh_quality.hpp"
 #include "meshqual/structured_mesh.hpp"
 #include "meshqual/mesh_repair.hpp"
+#include "meshqual/mesh_stitching.hpp"
 #include "meshqual/benchmark_geometries.hpp"
 #include <cassert>
 #include <cstdio>
 #include <cmath>
+#include <stdexcept>
 
 using namespace meshqual;
 
@@ -127,6 +129,20 @@ int main() {
         Mesh smoothed = laplacianSmooth(cube, 5);
         assert(smoothed.points.back().x == 99 && smoothed.points.back().y == 99 && smoothed.points.back().z == 99);
         printf("OK: un punto huerfano se trata como frontera y nunca se mueve.\n");
+    }
+
+    // --- Indice de punto invalido en un Mesh armado a mano: las funciones
+    // de topologia deben lanzar std::out_of_range (igual que evaluateMesh),
+    // nunca leer/escribir fuera de rango (UB). ---
+    {
+        Mesh bad = buildStructuredHex(1, 1, 1, makeBoxMapping({0, 0, 0}, {1, 1, 1}));
+        bad.hexes[0][3] = 999;  // indice que no corresponde a ningun punto
+        bool threwBoundary = false, threwAdj = false, threwStitch = false;
+        try { findBoundaryPoints(bad); } catch (const std::out_of_range&) { threwBoundary = true; }
+        try { buildPointAdjacency(bad); } catch (const std::out_of_range&) { threwAdj = true; }
+        try { stitchMeshes({bad}); } catch (const std::out_of_range&) { threwStitch = true; }
+        assert(threwBoundary && threwAdj && threwStitch);
+        printf("OK: un indice de punto invalido lanza std::out_of_range en findBoundaryPoints, buildPointAdjacency y stitchMeshes.\n");
     }
 
     // --- El caso que mas me preocupaba: una malla MULTI-BLOQUE

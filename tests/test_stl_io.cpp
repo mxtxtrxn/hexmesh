@@ -155,7 +155,8 @@ int main() {
     {
         TriangleSoup soup;
         Vec3 v0{0,0,0}, v1{1,0,0}, v2{0,1,0}, v3{0,0,1};
-        soup.triangles = {{v0,v1,v2}, {v0,v1,v3}, {v0,v2,v3}, {v1,v2,v3}};
+        // 4 caras orientadas de forma consistente hacia afuera.
+        soup.triangles = {{v0,v2,v1}, {v0,v1,v3}, {v1,v2,v3}, {v0,v3,v2}};
 
         for (bool binary : {true, false}) {
             const std::string path = binary ? "hexmesh_test_tetra_bin.stl" : "hexmesh_test_tetra_ascii.stl";
@@ -170,6 +171,7 @@ int main() {
                    binary ? "binario" : "ascii", readBack.triangles.size(), welded.points.size());
             assert(welded.points.size() == 4);  // 12 vertices crudos -> 4 soldados
             assert(isWatertight(welded));
+            assert(hasConsistentOrientation(welded));
 
             std::remove(path.c_str());
         }
@@ -192,6 +194,27 @@ int main() {
             assert(e.count == 1);  // cada una es un borde de hueco, no una superposicion
         }
         printf("OK: una malla con una cara faltante se detecta correctamente como NO hermetica.\n");
+    }
+
+    // --- Caso 8: orientacion inconsistente (una cara con la normal
+    // volteada) en una malla por lo demas cerrada. El conteo de aristas
+    // sigue dando 2 por arista (isWatertight() = true), asi que hace
+    // falta hasConsistentOrientation() para detectarlo. ---
+    {
+        Vec3 v0{0,0,0}, v1{1,0,0}, v2{0,1,0}, v3{0,0,1};
+        TriangleSoup flippedSoup;
+        flippedSoup.triangles = {{v0,v2,v1}, {v0,v1,v3}, {v2,v1,v3}, {v0,v3,v2}};  // 3ra cara volteada
+        TriangleMesh flipped = weldTriangleSoup(flippedSoup);
+        std::printf("tetraedro con 1 cara volteada: watertight=%d orientacion_consistente=%d\n",
+                    static_cast<int>(isWatertight(flipped)),
+                    static_cast<int>(hasConsistentOrientation(flipped)));
+        assert(isWatertight(flipped));                 // 2 triangulos por arista
+        assert(!hasConsistentOrientation(flipped));    // pero orientacion inconsistente
+
+        TriangleSoup goodSoup;
+        goodSoup.triangles = {{v0,v2,v1}, {v0,v1,v3}, {v1,v2,v3}, {v0,v3,v2}};
+        assert(hasConsistentOrientation(weldTriangleSoup(goodSoup)));
+        printf("OK: una cara volteada se detecta por orientacion aunque el conteo de aristas sea 2.\n");
     }
 
     printf("\nTodas las pruebas de I/O de STL pasaron.\n");

@@ -16,6 +16,7 @@
 #include "meshqual/benchmark_geometries.hpp"
 #include "meshqual/mesh_repair.hpp"
 #include "meshqual/mesh_optimization.hpp"
+#include <cmath>
 #include <cstdio>
 
 using namespace meshqual;
@@ -38,6 +39,6 @@ int main() {
     std::printf("minSJ_O = tras optimizacion local (3 sweeps x 15 iter).\n");
     std::printf("Ver docs/phase2_report.md para por que ninguna domina a la otra,\n");
     std::printf("y por que NO se deben encadenar a ciegas (Laplaciano->Optimizacion\n");
-    std::printf("puede heredar el daño que Laplaciano ya hizo).\n");
+    std::printf("puede heredar el dano que Laplaciano ya hizo).\n");
     return 0;
 }

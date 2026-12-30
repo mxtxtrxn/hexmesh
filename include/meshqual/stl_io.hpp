@@ -202,6 +202,10 @@ inline void writeSTLBinary(const TriangleSoup& soup, const std::string& path,
     if (!out) {
         throw std::runtime_error("writeSTLBinary: no se pudo abrir para escritura: " + path);
     }
+    if (soup.triangles.size() > static_cast<std::size_t>(std::numeric_limits<std::uint32_t>::max())) {
+        throw std::runtime_error(
+            "writeSTLBinary: demasiados triangulos para el contador de 32 bits del formato STL");
+    }
 
     unsigned char headerBuf[80] = {0};
     std::size_t headerLen = std::min(header.size(), static_cast<std::size_t>(80));

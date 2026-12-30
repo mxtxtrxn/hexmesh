@@ -77,10 +77,13 @@ inline std::vector<bool> findBoundaryPoints(const Mesh& mesh) {
         }
     }
 
+    // .at() en los indices de punto (no operator[]): Mesh es un struct
+    // publico sin invariantes, y un hexaedro con un indice fuera de rango
+    // debe lanzar std::out_of_range igual que evaluateMesh(), no ser UB.
     std::vector<bool> isBoundary(mesh.points.size(), true);  // huerfanos -> frontera por defecto
     for (const auto& hex : mesh.hexes) {
         for (int i = 0; i < 8; ++i) {
-            isBoundary[static_cast<std::size_t>(hex.at(static_cast<std::size_t>(i)))] = false;
+            isBoundary.at(static_cast<std::size_t>(hex.at(static_cast<std::size_t>(i)))) = false;
         }
     }
     for (const auto& hex : mesh.hexes) {
@@ -91,7 +94,7 @@ inline std::vector<bool> findBoundaryPoints(const Mesh& mesh) {
             }
             if (faceCount.at(canonical(face)) == 1) {
                 for (int idx : face) {
-                    isBoundary[static_cast<std::size_t>(idx)] = true;
+                    isBoundary.at(static_cast<std::size_t>(idx)) = true;
                 }
             }
         }
@@ -107,8 +110,8 @@ inline std::vector<std::vector<int>> buildPointAdjacency(const Mesh& mesh) {
         for (const auto& e : kHexEdges) {
             int a = hex.at(static_cast<std::size_t>(e[0]));
             int b = hex.at(static_cast<std::size_t>(e[1]));
-            adjSet[static_cast<std::size_t>(a)].insert(b);
-            adjSet[static_cast<std::size_t>(b)].insert(a);
+            adjSet.at(static_cast<std::size_t>(a)).insert(b);
+            adjSet.at(static_cast<std::size_t>(b)).insert(a);
         }
     }
     std::vector<std::vector<int>> adjacency(mesh.points.size());

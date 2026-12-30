@@ -3,6 +3,7 @@
 #include "meshqual/mesh_stitching.hpp"
 #include <cstdio>
 #include <cassert>
+#include <cmath>
 #include <set>
 
 using namespace meshqual;

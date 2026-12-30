@@ -50,7 +50,9 @@ inline Mesh stitchMeshes(const std::vector<Mesh>& blocks, double tolerance = 1e-
         for (const auto& hex : block.hexes) {
             std::array<int, 8> newHex{};
             for (int i = 0; i < 8; ++i) {
-                newHex[static_cast<std::size_t>(i)] = remap[static_cast<std::size_t>(hex[static_cast<std::size_t>(i)])];
+                // .at(): indice de punto invalido => std::out_of_range (no UB)
+                newHex[static_cast<std::size_t>(i)] =
+                    remap.at(static_cast<std::size_t>(hex[static_cast<std::size_t>(i)]));
             }
             out.hexes.push_back(newHex);
         }

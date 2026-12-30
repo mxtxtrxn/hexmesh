@@ -1,12 +1,13 @@
 # Auditoría de código — antes de Fase 2
 
-**Nota**: este documento tiene 3 rondas de auditoría, hechas en
+**Nota**: este documento tiene 4 rondas de auditoría, hechas en
 distintos momentos. La Sección hasta el final de "5. Qué se
 re-verificó" es la Ronda 1 (antes de escribir `mesh_repair.hpp`). La
 Ronda 2 (robustez/rendimiento de la Fase 2 en sí) quedó documentada en
 `docs/phase2_report.md` Secciones 3c y 4. La Ronda 3 (revisión integral
 tras la segunda técnica de reparación) está al final de este
-documento, Sección 6.
+documento, Sección 6. La Ronda 4 (auditoría de la versión integrada
+publicada en GitHub) está en la Sección 7.
 
 Hecha con herramientas reales (`cppcheck --enable=all`, compilación con
 `-Wall -Wextra -Wpedantic`, AddressSanitizer/UBSan, y pruebas de
@@ -190,3 +191,132 @@ cambio de esta ronda — mismos resultados en las 12 geometrías del
 catálogo que antes de empezar (el fix de `vtk_export.hpp` y el
 reordenamiento de `kSearchDirections` no cambian ningún número, solo
 corrigen estilo/consistencia).
+
+## 7. Ronda 4 — auditoría de la versión integrada (post-merge, `d8d6147`)
+
+Revisión completa de la versión integrada publicada en GitHub (el merge
+de la entrega en ZIP con la rama histórica de GitHub). Herramientas
+reales: las 12 suites compiladas con `-std=c++17 -Wall -Wextra
+-Wpedantic -Wshadow -Wconversion -Wsign-conversion
+-Wdouble-promotion -O2` (0 warnings, 12/12 PASS), `cppcheck
+--enable=all -Iinclude`, ejecución de las 3 herramientas y probes con
+`-D_GLIBCXX_ASSERTIONS` (ver 7.5 sobre sanitizers), además de mediciones
+de tiempo.
+
+### 7.1 Hallazgos confirmados y corregidos
+
+1. **`tools/export_catalog.cpp`: `std::system("mkdir -p vtk_output")`.**
+   En Windows el shell es `cmd.exe`, que no entiende `-p`: además de
+   crear `vtk_output/`, creaba una carpeta espuria llamada `-p` en el
+   directorio de trabajo. Tampoco capturaba excepciones (una falla de
+   escritura terminaba en `std::terminate`). Reemplazado por
+   `std::filesystem::create_directories(outDir, ec)` (C++17, solo
+   librería estándar) con mensaje por `stderr` y `return 1`, más un
+   `try/catch` general. Verificado: ya no aparece `-p` y se siguen
+   generando los 36 `.vtk` (12 geometrías × 3 variantes).
+
+2. **`mesh_quality.hpp`: métricas sensibles a la escala y a NaN.**
+   - `cornerScaledJacobian` comparaba el producto `l1*l2*l3` contra
+     `epsilon`: un cubo perfecto con arista ≤ ~6e-6 daba `SJ = 0` y
+     `classify = kInvalid` (una malla de lado 1e-5 daba 8/8 inválidos).
+     Ahora se normaliza **cada arista por separado** (vectores
+     unitarios) y se valida que cada longitud sea finita y > 0. El
+     resultado es invariante a la escala.
+   - `elementShape` comparaba `sumSq < epsilon` (un cubo de arista
+     < ~3e-9 daba `Shape = 0`): ahora solo `!(sumSq > 0.0)` es
+     degenerado.
+   - `elementAspectRatio`, `elementSkew` y `elementShape` usan guarda de
+     finitud (`hasFiniteCoordinates`); `classify`, `classifyShape` y
+     `classifySkew` tratan NaN como `kInvalid` (antes `classify(NaN)`
+     devolvía `kAcceptable` porque `NaN <= 0.0` es `false`).
+
+3. **`mesh_repair.hpp` (`findBoundaryPoints`, `buildPointAdjacency`) y
+   `mesh_stitching.hpp` (`stitchMeshes`): índice inválido = UB.**
+   Indexaban un `Mesh` armado a mano con `operator[]`; un hexaedro con
+   un índice de punto fuera de rango leía/escribía fuera del vector
+   (confirmado con `-D_GLIBCXX_ASSERTIONS`: abort). Cambiado a `.at()`,
+   que lanza `std::out_of_range` igual que `evaluateMesh`.
+
+4. **`surface_mesh.hpp`: una cara volteada no se detectaba.**
+   `isWatertight()` / `findNonManifoldEdges()` solo cuentan triángulos
+   por arista (un tetraedro con 1 cara invertida daba `watertight = 1`,
+   `badEdges = 0`, contradiciendo el comentario del header). Comentario
+   corregido y añadida `hasConsistentOrientation()` (cada arista
+   dirigida se recorre tantas veces como su inversa), compartiendo la
+   tabla `kTriangleEdges`. El tetraedro del caso 6 de `test_stl_io.cpp`
+   tenía una cara con orientación inconsistente; se corrigió a
+   orientación exterior consistente.
+
+5. **`stl_io.hpp::writeSTLBinary`: contador de 32 bits.** Si
+   `triangles.size()` excede `uint32_t`, ahora lanza
+   `std::runtime_error` en vez de truncar en silencio.
+
+6. **`hash_utils.hpp`: comentario obsoleto.** Decía que
+   `mesh_repair.hpp` usaba el mezclador; hoy el único usuario es
+   `point_welding.hpp` (`mesh_repair.hpp` usa `std::map`).
+
+7. **Higiene:** includes `<cmath>` faltantes en `tools/repair_report.cpp`,
+   `tests/test_mesh_stitching.cpp` y `tests/test_vtk_export.cpp`;
+   `"daño"` → `"dano"` en la salida de `repair_report.cpp` (mojibake en
+   consola Windows).
+
+### 7.2 Tests de regresión añadidos
+
+- `tests/test_mesh_quality.cpp`: caso 6 (cubos 1e-5/1e-6/1e-9 →
+  `SJ = 1`, aceptable) y caso 7 (NaN → `SJ = 0`; `classify`,
+  `classifyShape`, `classifySkew` → `kInvalid`).
+- `tests/test_phase1_metrics.cpp`: cubo 1e-9 en las 4 métricas, malla
+  1e-5 (0 inválidos, 4 métricas perfectas), malla con centro NaN
+  (`nInvalid = 8`, `minSJ = 0`, `minShape = 0`, `maxSkew = 1`,
+  `maxAR = inf`, `nARPoor = 8`, promedios sin NaN).
+- `tests/test_mesh_repair.cpp`: índice 999 lanza `std::out_of_range` en
+  `findBoundaryPoints`, `buildPointAdjacency` y `stitchMeshes`.
+- `tests/test_stl_io.cpp`: asserts de `hasConsistentOrientation` en el
+  round-trip y caso 8 (tetraedro con 1 cara volteada: `watertight = 1`
+  pero orientación inconsistente; tetraedro correcto: consistente).
+
+### 7.3 Lo que se verificó y está bien
+
+- 12/12 suites en verde con flags estrictos y 0 warnings; las 3
+  herramientas corren OK (~1.1 s cada una).
+- Los números del catálogo no cambian (p. ej.
+  `pared_delgada_junto_a_barreno` minSJ 0.3109,
+  `esquina_concava_aguda` 0.4488, `superficies_casi_tangentes` 0.1084):
+  las correcciones solo afectan casos límite (escala, NaN, índices
+  inválidos, orientación), no la geometría ni las métricas normales.
+- **Sin bucles infinitos:** el único `while` real es `readAsciiSTL`
+  (`while (in >> token)`), acotado por el tamaño del archivo; todos los
+  `for` tienen cota finita. Tiempos de `repairMesh(10, 10, 15)`: 0.2 s
+  (1331 puntos), 0.8–1.6 s (4913), 3.3–5.4 s (15625).
+- **Sin dependencias externas:** solo librería estándar C++17.
+- `PointWelder` coincide con fuerza bruta (probe: 8 puntos, 5
+  representantes, 0 discrepancias) y `makeFilletedBoxMapping(...,
+  R = 0)` produce 32 elementos válidos con SJ = 1.
+
+### 7.4 Limitaciones conocidas (no corregidas, documentadas)
+
+- `buildStructuredHex` usa `int` en sus índices: desbordamiento teórico a
+  partir de ~1300³ nodos (muy por encima de lo razonable en memoria).
+- Las precondiciones de `PointWelder` y `repairMesh` se validan con
+  `assert`, que se desactiva con `-DNDEBUG`; no son validación de
+  runtime.
+- `feature_synthesis.hpp` calcula `dtheta = atan2(sin θ, cos θ)`
+  redundante (inocuo).
+- `writeSTLBinary` trunca el header a 80 bytes (lo exige el formato).
+- El parser ASCII de STL agrupa vértices de 3 en 3 sin validar que cada
+  `facet` tenga exactamente 3: un facet con 4+2 vértices se acepta como
+  2 triángulos (probe).
+- `Makefile` usa `CXXFLAGS :=` (pisa la variable de entorno; `CXX ?=`
+  sí la respeta).
+- Las cifras históricas de las Rondas 1–3 ("8 suites de prueba") no se
+  actualizaron; hoy son 12 suites y 3 herramientas.
+
+### 7.5 Nota sobre sanitizers
+
+En el toolchain WinLibs/UCRT usado (GCC 16.2.0) faltan `libasan` y
+`libubsan`: `make test-sanitize` no enlaza en Windows (el target sigue
+siendo válido en Linux/macOS/con sanitizers instalados). Como sustituto
+se compilaron probes con `-D_GLIBCXX_ASSERTIONS` (detectó el acceso
+fuera de rango de 7.1.3 antes del fix) y se corrió `cppcheck
+--enable=all -Iinclude`, que no reportó nada funcional nuevo (solo
+estilo: `passedByValue`, `constParameter`, `throwInEntryPoint`).

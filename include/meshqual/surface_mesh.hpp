@@ -9,10 +9,16 @@
 // ruta ambiciosa (un mallador de grilla/octree general) necesita
 // clasificar puntos del espacio como "adentro" o "afuera" de la
 // superficie -- eso solo esta bien definido si la superficie es una
-// frontera cerrada de verdad. Un STL con un triangulo faltante, una
-// arista duplicada, o una normal volteada produce una superficie que
-// NO es hermetica, y hay que saberlo ANTES de intentar generar una
-// malla volumetrica a partir de ella, no descubrirlo a medias.
+// frontera cerrada de verdad. Un STL con un triangulo faltante o una
+// arista duplicada produce una superficie que NO es hermetica, y hay
+// que saberlo ANTES de intentar generar una malla volumetrica a partir
+// de ella, no descubrirlo a medias.
+//
+// OJO: el conteo de aristas por si solo NO detecta una normal volteada
+// (un triangulo invertido en una malla cerrada sigue dejando 2
+// triangulos por arista, asi que isWatertight() sigue dando true). Para
+// ese caso esta hasConsistentOrientation(), que verifica que cada arista
+// se recorra una vez en cada direccion.
 //
 // Dependencias: SOLO libreria estandar (via point_welding.hpp, mas
 // <map>, <array>, <vector>, <algorithm>).
@@ -60,6 +66,12 @@ struct NonManifoldEdge {
     int count;
 };
 
+// Aristas de un triangulo en indices locales (0-2), con el mismo
+// sentido de recorrido que usan sus vertices (0->1->2->0).
+inline constexpr std::array<std::array<int, 2>, 3> kTriangleEdges = {{
+    {0, 1}, {1, 2}, {2, 0}
+}};
+
 // Revisa, para cada arista de la malla (par de vertices de un
 // triangulo), cuantos triangulos la comparten. En una superficie
 // hermetica, SIEMPRE son exactamente 2 (cada arista separa el
@@ -71,10 +83,7 @@ inline std::vector<NonManifoldEdge> findNonManifoldEdges(const TriangleMesh& mes
     };
     std::map<std::array<int, 2>, int> edgeCount;
     for (const auto& tri : mesh.triangles) {
-        static constexpr std::array<std::array<int, 2>, 3> kLocalEdges = {{
-            {0, 1}, {1, 2}, {2, 0}
-        }};
-        for (const auto& e : kLocalEdges) {
+        for (const auto& e : kTriangleEdges) {
             int a = tri[static_cast<std::size_t>(e[0])];
             int b = tri[static_cast<std::size_t>(e[1])];
             edgeCount[canonical(a, b)]++;
@@ -91,6 +100,31 @@ inline std::vector<NonManifoldEdge> findNonManifoldEdges(const TriangleMesh& mes
 
 inline bool isWatertight(const TriangleMesh& mesh) {
     return findNonManifoldEdges(mesh).empty();
+}
+
+// Orientacion consistente: cada arista dirigida (a->b) debe aparecer
+// tantas veces como su inversa (b->a). En una malla cerrada, orientable
+// y con 2 triangulos por arista eso equivale a que cada arista se
+// recorra una vez en cada sentido -- un triangulo con la normal
+// volteada hace que su arista se recorra dos veces en el mismo sentido
+// y esta funcion devuelve false (isWatertight() por si sola no lo ve).
+inline bool hasConsistentOrientation(const TriangleMesh& mesh) {
+    std::map<std::array<int, 2>, int> directedCount;
+    for (const auto& tri : mesh.triangles) {
+        for (const auto& e : kTriangleEdges) {
+            int a = tri[static_cast<std::size_t>(e[0])];
+            int b = tri[static_cast<std::size_t>(e[1])];
+            directedCount[{a, b}]++;
+        }
+    }
+    for (const auto& [edge, count] : directedCount) {
+        auto rev = directedCount.find({edge[1], edge[0]});
+        int revCount = (rev == directedCount.end()) ? 0 : rev->second;
+        if (count != revCount) {
+            return false;
+        }
+    }
+    return true;
 }
 
 }  // namespace meshqual

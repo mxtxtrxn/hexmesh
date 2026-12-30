@@ -1,8 +1,11 @@
 // hash_utils.hpp
 //
-// Mezclador de 64 bits compartido. Extraido de mesh_stitching.hpp para
-// no duplicarlo cuando mesh_repair.hpp necesito lo mismo para su propia
-// tabla hash (array<int,4> -> contador de caras).
+// Mezclador de 64 bits compartido por las tablas hash del proyecto.
+// Vive aparte de point_welding.hpp (su unico usuario actual: las claves
+// de la grilla espacial x,y,z) para no duplicarlo si otro modulo
+// necesita lo mismo. Nota: mesh_repair.hpp probo unordered_map con este
+// mezclador para su tabla de caras y se revirtio a std::map (ver el
+// comentario en findBoundaryPoints); hash_utils.hpp no lo usa.
 //
 // Por que existe esto: std::hash<int64_t> en esta libstdc++ es
 // practicamente la funcion IDENTIDAD (confirmado: hash(1000)==1000),

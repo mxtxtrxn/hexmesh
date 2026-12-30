@@ -68,18 +68,33 @@ inline constexpr std::array<std::array<int, 2>, 12> kHexEdges = {{
 // salen de ese vertice, normalizado por el producto de sus longitudes.
 // Rango: [-1, 1]. Negativo o cero => el elemento esta invertido/degenerado
 // en esa esquina.
+//
+// Se normaliza cada arista por separado (vectores unitarios) en vez de
+// dividir por el producto l1*l2*l3: ese producto caia por debajo de
+// epsilon para elementos pequenos pero perfectamente validos (p.ej. un
+// cubo con arista 5e-6 tiene producto 1.25e-16 < epsilon) y los marcaba
+// como degenerados (SJ=0, "invalido"). Con vectores unitarios el
+// resultado es invariante a la escala (misma direccion => mismo valor)
+// y el producto triple queda acotado a [-1, 1]. Una arista nula o no
+// finita (coordenadas NaN/Inf) devuelve 0.0.
 inline double cornerScaledJacobian(const HexVerts& v, int cornerIdx) {
     const auto& n = kHexNeighbors[static_cast<std::size_t>(cornerIdx)];
     Vec3 e1 = v[static_cast<std::size_t>(n[0])] - v[static_cast<std::size_t>(cornerIdx)];
     Vec3 e2 = v[static_cast<std::size_t>(n[1])] - v[static_cast<std::size_t>(cornerIdx)];
     Vec3 e3 = v[static_cast<std::size_t>(n[2])] - v[static_cast<std::size_t>(cornerIdx)];
 
-    double lengths = e1.norm() * e2.norm() * e3.norm();
-    if (lengths < std::numeric_limits<double>::epsilon()) {
-        return 0.0;  // arista de longitud ~0 => calidad nula, no division por cero
+    double l1 = e1.norm();
+    double l2 = e2.norm();
+    double l3 = e3.norm();
+    if (!std::isfinite(l1) || !(l1 > 0.0) ||
+        !std::isfinite(l2) || !(l2 > 0.0) ||
+        !std::isfinite(l3) || !(l3 > 0.0)) {
+        return 0.0;  // arista nula o no finita => calidad nula, no division por cero
     }
-    double tripleProduct = e1.cross(e2).dot(e3);
-    return tripleProduct / lengths;
+    Vec3 u1 = e1 * (1.0 / l1);
+    Vec3 u2 = e2 * (1.0 / l2);
+    Vec3 u3 = e3 * (1.0 / l3);
+    return u1.cross(u2).dot(u3);
 }
 
 // Jacobiano escalado del elemento completo: el minimo entre las 8 esquinas.
@@ -116,7 +131,23 @@ inline double elementScaledJacobian(const HexVerts& v) {
 //   Para un cubo perfecto da 1.0. Penaliza tanto distorsion angular
 //   como anisotropia de longitudes en la esquina.
 
+// Un hexaedro con alguna coordenada no finita (NaN/Inf) no es geometria
+// valida: cada metrica debe reportar el peor valor posible en vez de
+// propagar NaN (las comparaciones con NaN son siempre false, lo que
+// antes hacia que classify() lo contara como kAcceptable).
+inline bool hasFiniteCoordinates(const HexVerts& v) {
+    for (const auto& p : v) {
+        if (!std::isfinite(p.x) || !std::isfinite(p.y) || !std::isfinite(p.z)) {
+            return false;
+        }
+    }
+    return true;
+}
+
 inline double elementAspectRatio(const HexVerts& v) {
+    if (!hasFiniteCoordinates(v)) {
+        return std::numeric_limits<double>::infinity();
+    }
     double minL = std::numeric_limits<double>::infinity();
     double maxL = 0.0;
     for (const auto& e : kHexEdges) {
@@ -124,13 +155,16 @@ inline double elementAspectRatio(const HexVerts& v) {
         minL = std::min(minL, len);
         maxL = std::max(maxL, len);
     }
-    if (minL < std::numeric_limits<double>::epsilon()) {
+    if (!(minL > 0.0)) {
         return std::numeric_limits<double>::infinity();
     }
     return maxL / minL;
 }
 
 inline double elementSkew(const HexVerts& v) {
+    if (!hasFiniteCoordinates(v)) {
+        return 1.0;
+    }
     double maxSkew = 0.0;
     for (int i = 0; i < 8; ++i) {
         const auto& n = kHexNeighbors[static_cast<std::size_t>(i)];
@@ -140,9 +174,7 @@ inline double elementSkew(const HexVerts& v) {
         double l1 = e1.norm();
         double l2 = e2.norm();
         double l3 = e3.norm();
-        if (l1 < std::numeric_limits<double>::epsilon() ||
-            l2 < std::numeric_limits<double>::epsilon() ||
-            l3 < std::numeric_limits<double>::epsilon()) {
+        if (!(l1 > 0.0) || !(l2 > 0.0) || !(l3 > 0.0)) {
             return 1.0; // degenerado
         }
         double c12 = std::fabs(e1.dot(e2) / (l1 * l2));
@@ -154,6 +186,9 @@ inline double elementSkew(const HexVerts& v) {
 }
 
 inline double elementShape(const HexVerts& v) {
+    if (!hasFiniteCoordinates(v)) {
+        return 0.0;
+    }
     double minShape = std::numeric_limits<double>::infinity();
     for (int i = 0; i < 8; ++i) {
         const auto& n = kHexNeighbors[static_cast<std::size_t>(i)];
@@ -162,7 +197,9 @@ inline double elementShape(const HexVerts& v) {
         Vec3 e3 = v[static_cast<std::size_t>(n[2])] - v[static_cast<std::size_t>(i)];
         double detJ = e1.cross(e2).dot(e3);
         double sumSq = e1.dot(e1) + e2.dot(e2) + e3.dot(e3);
-        if (sumSq < std::numeric_limits<double>::epsilon()) {
+        // Solo sumSq == 0 es degenerado (antes se comparaba contra
+        // epsilon, lo que daba shape=0 a cubos validos de arista < ~3e-9).
+        if (!(sumSq > 0.0)) {
             minShape = std::min(minShape, 0.0);
             continue;
         }
@@ -171,7 +208,7 @@ inline double elementShape(const HexVerts& v) {
         // Para elementos invertidos (detJ < 0) la forma geometrica es
         // la misma pero la orientacion es mala; reportamos 0 para no
         // dar una forma "buena" a un elemento invalido.
-        if (detJ <= 0.0) s = 0.0;
+        if (!(detJ > 0.0)) s = 0.0;
         // Acotar numericamente a [0,1]
         s = std::max(0.0, std::min(1.0, s));
         minShape = std::min(minShape, s);
@@ -181,21 +218,24 @@ inline double elementShape(const HexVerts& v) {
 
 enum class Quality { kInvalid, kPoor, kAcceptable };
 
+// Nota: las comparaciones se escriben como !(x > 0.0) / !(x >= 0.0) para
+// que un valor NaN caiga del lado de kInvalid (con "x <= 0.0" NaN daba
+// false y terminaba clasificado como kAcceptable).
 inline Quality classify(double scaledJacobian) {
-    if (scaledJacobian <= 0.0) return Quality::kInvalid;
+    if (!(scaledJacobian > 0.0)) return Quality::kInvalid;
     if (scaledJacobian < 0.5)  return Quality::kPoor;
     return Quality::kAcceptable;
 }
 
 inline Quality classifyShape(double shape) {
-    if (shape <= 0.0) return Quality::kInvalid;
+    if (!(shape > 0.0)) return Quality::kInvalid;
     if (shape < 0.3)  return Quality::kPoor;
     return Quality::kAcceptable;
 }
 
 inline Quality classifySkew(double skew) {
     // skew: 0 perfecto, 1 degenerado
-    if (skew >= 1.0) return Quality::kInvalid;
+    if (!(skew >= 0.0) || skew >= 1.0) return Quality::kInvalid;
     if (skew > 0.5)  return Quality::kPoor;
     return Quality::kAcceptable;
 }

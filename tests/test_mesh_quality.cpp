@@ -9,6 +9,7 @@
 #include <cassert>
 #include <cstdio>
 #include <cmath>
+#include <limits>
 
 using namespace meshqual;
 
@@ -68,6 +69,35 @@ int main() {
     double qSlight = elementScaledJacobian(slightlySkewed);
     std::printf("Caso 5 - Esquina levemente movida: scaled Jacobian = %f\n", qSlight);
     assert(qSlight > 0.0 && qSlight < 1.0);
+
+    // Caso 6 - Invariancia a la escala: un cubo perfecto diminuto debe dar
+    // SJ = 1.0 igual que el cubo unitario. Antes, con arista <= ~6e-6 el
+    // producto de longitudes caia por debajo de epsilon y se reportaba
+    // SJ = 0.0 (invalido) para un cubo geometricamente perfecto.
+    for (double s : {1e-5, 1e-6, 1e-9}) {
+        HexVerts tiny = {{
+            {0, 0, 0}, {s, 0, 0}, {s, s, 0}, {0, s, 0},
+            {0, 0, s}, {s, 0, s}, {s, s, s}, {0, s, s}
+        }};
+        double qTiny = elementScaledJacobian(tiny);
+        std::printf("Caso 6 - Cubo de arista %.0e: scaled Jacobian = %.12f (esperado 1.0)\n", s, qTiny);
+        assert(approxEqual(qTiny, 1.0));
+        assert(classify(qTiny) == Quality::kAcceptable);
+    }
+
+    // Caso 7 - Coordenadas no finitas: no deben clasificarse como aceptables
+    // (antes classify(NaN) devolvia kAcceptable porque NaN <= 0.0 es false).
+    {
+        HexVerts nanCube = cube;
+        nanCube[7] = {std::numeric_limits<double>::quiet_NaN(), 0.0, 0.0};
+        double qNan = elementScaledJacobian(nanCube);
+        std::printf("Caso 7 - Cubo con 1 vertice NaN: scaled Jacobian = %f\n", qNan);
+        assert(qNan == 0.0);
+        assert(classify(qNan) == Quality::kInvalid);
+        assert(classify(std::numeric_limits<double>::quiet_NaN()) == Quality::kInvalid);
+        assert(classifyShape(std::numeric_limits<double>::quiet_NaN()) == Quality::kInvalid);
+        assert(classifySkew(std::numeric_limits<double>::quiet_NaN()) == Quality::kInvalid);
+    }
 
     std::printf("\nTodas las pruebas pasaron.\n");
     return 0;

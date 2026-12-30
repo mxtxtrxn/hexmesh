@@ -8,6 +8,7 @@
 #include "meshqual/structured_mesh.hpp"
 #include "meshqual/vtk_export.hpp"
 #include <cassert>
+#include <cmath>
 #include <cstdio>
 #include <fstream>
 #include <sstream>
