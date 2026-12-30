@@ -63,7 +63,7 @@ int main() {
         bytes.insert(bytes.end(), {0x00, 0x00});
 
         assert(bytes.size() == 84 + 50);  // 134 bytes exactos
-        const std::string path = "/tmp/handcrafted_binary.stl";
+        const std::string path = "hexmesh_test_handcrafted_binary.stl";
         writeBytes(path, bytes);
 
         TriangleSoup soup = readSTL(path);
@@ -78,7 +78,7 @@ int main() {
 
     // --- Caso 2: STL ASCII construido a mano (texto, no bytes) ---
     {
-        const std::string path = "/tmp/handcrafted_ascii.stl";
+        const std::string path = "hexmesh_test_handcrafted_ascii.stl";
         std::ofstream out(path);
         out << "solid prueba\n"
             << "  facet normal 0 0 1\n"
@@ -111,7 +111,7 @@ int main() {
         bytes.insert(bytes.end(), 80 - header.size(), 0x00);
         bytes.insert(bytes.end(), {0x00, 0x00, 0x00, 0x00});  // 0 triangulos
         assert(bytes.size() == 84);
-        const std::string path = "/tmp/ambiguous.stl";
+        const std::string path = "hexmesh_test_ambiguous.stl";
         writeBytes(path, bytes);
         TriangleSoup soup = readSTL(path);
         assert(soup.triangles.empty());  // 0 triangulos declarados, valido por tamanio exacto
@@ -126,7 +126,7 @@ int main() {
     {
         std::vector<unsigned char> bytes(84 + 50 + 10, 0x00);  // dice 2 triangulos pero el archivo no trae esos datos
         bytes[80] = 0x02;  // contador (LE) = 2, pero el tamanio no calza con 2 triangulos completos
-        const std::string path = "/tmp/truncated.stl";
+        const std::string path = "hexmesh_test_truncated.stl";
         writeBytes(path, bytes);
         bool threw = false;
         try {
@@ -142,7 +142,7 @@ int main() {
     // --- Caso 5: archivo inexistente ---
     {
         bool threw = false;
-        try { readSTL("/no/existe/este/archivo.stl"); }
+        try { readSTL("no_existe_este_archivo_hexmesh.stl"); }
         catch (const std::runtime_error&) { threw = true; }
         assert(threw);
         printf("OK: un archivo inexistente lanza std::runtime_error.\n");
@@ -158,7 +158,7 @@ int main() {
         soup.triangles = {{v0,v1,v2}, {v0,v1,v3}, {v0,v2,v3}, {v1,v2,v3}};
 
         for (bool binary : {true, false}) {
-            const std::string path = binary ? "/tmp/tetra_bin.stl" : "/tmp/tetra_ascii.stl";
+            const std::string path = binary ? "hexmesh_test_tetra_bin.stl" : "hexmesh_test_tetra_ascii.stl";
             if (binary) writeSTLBinary(soup, path);
             else writeSTLAscii(soup, path);
 

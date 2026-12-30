@@ -1,4 +1,4 @@
-// structured_mesh.hpp
+﻿// structured_mesh.hpp
 //
 // Generador de malla hexaedrica ESTRUCTURADA a partir de un mapeo
 // parametrico. Esto reemplaza a Gmsh (descartado por la restriccion de
@@ -14,6 +14,10 @@
 #include <cmath>
 #include <memory>
 #include <cassert>
+
+#ifndef M_PI
+#define M_PI 3.14159265358979323846
+#endif
 
 namespace meshqual {
 
@@ -271,3 +275,4 @@ inline MappingFn makeFilletedBoxMapping(double Lx, double Ly, double Lz, double 
 }
 
 }  // namespace meshqual
+

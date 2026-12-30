@@ -13,7 +13,7 @@ TEST_BINS := $(patsubst tests/%.cpp,$(BUILD)/%,$(TEST_SRCS))
 TEST_BINS_SAN := $(patsubst tests/%.cpp,$(BUILD)/%_san,$(TEST_SRCS))
 HDRS := $(wildcard include/meshqual/*.hpp)
 
-.PHONY: test test-sanitize report clean
+.PHONY: test test-sanitize report export-catalog repair-report clean
 
 $(BUILD):
 	mkdir -p $(BUILD)

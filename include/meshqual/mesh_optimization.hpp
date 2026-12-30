@@ -156,4 +156,44 @@ inline Mesh optimizeNodePositions(const Mesh& mesh, int sweeps = 3,
     return out;
 }
 
+// Pipeline combinado (comodidad): corre varios candidatos (solo
+// optimizacion, solo Laplaciano, Laplaciano + optimizacion, y
+// optimizacion + Laplaciano + re-optimizacion) y devuelve el mejor segun
+// una tupla lexicografica (minSJ, luego avgSJ, luego menos elementos
+// pobres). Nunca devuelve un resultado peor que la malla original segun
+// ese criterio. OJO: como documenta docs/phase2_report.md, encadenar
+// Laplaciano -> optimizacion no recupera el daño que el Laplaciano ya
+// hizo al peor elemento; este pipeline lo evita comparando contra el
+// original, pero no sustituye elegir la tecnica segun el caso.
+inline Mesh repairMesh(const Mesh& mesh, int laplacianIters = 10, int optimizeSweeps = 10,
+                       int optimizeInnerIterations = 15) {
+    auto score = [](const Mesh& m) {
+        QualityReport r = evaluateMesh(m);
+        return std::array<double, 3>{r.minSJ, r.avgSJ, -static_cast<double>(r.nPoor)};
+    };
+    auto better = [&](const Mesh& a, const Mesh& b) {
+        auto sa = score(a);
+        auto sb = score(b);
+        if (sa[0] != sb[0]) return sa[0] > sb[0];
+        if (sa[1] != sb[1]) return sa[1] > sb[1];
+        return sa[2] > sb[2];
+    };
+
+    Mesh best = mesh;
+    // candidato: solo optimizacion
+    Mesh optOnly = optimizeNodePositions(mesh, optimizeSweeps, optimizeInnerIterations);
+    if (better(optOnly, best)) best = optOnly;
+    // candidato: solo Laplaciano
+    Mesh lapOnly = laplacianSmooth(mesh, laplacianIters);
+    if (better(lapOnly, best)) best = lapOnly;
+    // candidato: Laplaciano + optimizacion
+    Mesh combo = optimizeNodePositions(lapOnly, optimizeSweeps, optimizeInnerIterations);
+    if (better(combo, best)) best = combo;
+    // candidato: optimizacion + Laplaciano + re-optimizacion
+    Mesh combo2 = laplacianSmooth(optOnly, laplacianIters);
+    combo2 = optimizeNodePositions(combo2, std::max(1, optimizeSweeps / 2), optimizeInnerIterations);
+    if (better(combo2, best)) best = combo2;
+    return best;
+}
+
 }  // namespace meshqual

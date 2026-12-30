@@ -156,8 +156,8 @@ habían quedado sin probar en `mesh_repair.hpp`:
 6. Dos herramientas de usabilidad que faltaban: `tools/repair_report.cpp`
    (`make repair-report`, contraparte de `benchmark_report.cpp` para la
    Fase 2) y exportación VTK de las versiones reparadas
-   (`<nombre>_repaired.vtk` junto a cada `<nombre>.vtk`, para comparar
-   antes/después en el mismo visor).
+   (`<nombre>_laplacian.vtk` y `<nombre>_optimized.vtk` junto a cada
+   `<nombre>.vtk`, para comparar las tres versiones en el mismo visor).
 
 ## 5. Segunda técnica: optimización local de posiciones de nodo
 

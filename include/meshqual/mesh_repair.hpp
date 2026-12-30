@@ -41,12 +41,8 @@ inline constexpr std::array<std::array<int, 4>, 6> kHexFaces = {{
     {3, 0, 4, 7}   // izquierda (x=0)
 }};
 
-// Las 12 aristas de un hexaedro, en indices locales (0-7).
-inline constexpr std::array<std::array<int, 2>, 12> kHexEdges = {{
-    {0, 1}, {1, 2}, {2, 3}, {3, 0},  // inferior
-    {4, 5}, {5, 6}, {6, 7}, {7, 4},  // superior
-    {0, 4}, {1, 5}, {2, 6}, {3, 7}   // verticales
-}};
+// NOTA: kHexEdges se define en mesh_quality.hpp (compartido entre
+// modulos, Fase 1) -- no duplicarlo aqui.
 
 // Devuelve, por cada punto de la malla, si es de frontera (true) o
 // interior (false). Un punto sin ningun hexaedro que lo use (indice
