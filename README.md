@@ -41,7 +41,10 @@ hexmesh-toolkit/
 │   ├── mesh_repair.hpp         # Topologia de frontera + suavizado Laplaciano
 │   ├── mesh_optimization.hpp   # Reposicionamiento local por busqueda de patron
 │   ├── hash_utils.hpp          # Mezclador de hash compartido (ver code_audit.md)
-│   └── vtk_export.hpp          # Exportacion a VTK legacy (para visualizar)
+│   ├── vtk_export.hpp          # Exportacion a VTK legacy (para visualizar)
+│   ├── point_welding.hpp       # Fusion de puntos por hashing espacial (compartido)
+│   ├── stl_io.hpp              # Lectura/escritura de STL (ASCII y binario)
+│   └── surface_mesh.hpp        # Soldadura de triangulos STL + chequeo de hermeticidad
 ├── tests/                   # Una suite de pruebas por modulo (con aserciones)
 ├── tools/
 │   ├── benchmark_report.cpp # Reporte de consola del catalogo completo
@@ -50,8 +53,10 @@ hexmesh-toolkit/
 ├── docs/
 │   ├── phase0_report.md    # Bitacora tecnica: literatura, decisiones, hallazgos
 │   ├── code_audit.md       # Auditoria de robustez/rendimiento antes de Fase 2
-│   └── phase2_report.md    # Modulo de reparacion: resultados reales, incluyendo
-│                            #   el caso donde la tecnica NO funcionó bien
+│   ├── phase2_report.md    # Modulo de reparacion: resultados reales, incluyendo
+│   │                        #   el caso donde la tecnica NO funcionó bien
+│   └── phase3_report.md    # La "ruta ambiciosa": por que NO se puede resolver
+│                            #   el problema completo, y que si es realista
 └── Makefile
 ```
 
@@ -106,6 +111,13 @@ prueba para el módulo de reparación.
   domina a la otra — se documenta cuál usar según el tipo de
   distorsión. Ver `docs/phase2_report.md` para la comparación completa,
   con los tres resultados negativos incluidos, no ocultados.
+- **Fase 3** (hacia un mallador general) en progreso: lectura/escritura
+  de STL (ASCII y binario, verificado contra bytes IEEE-754 construidos
+  a mano, no solo contra nuestro propio escritor) y soldadura de
+  superficie con chequeo de hermeticidad. Primera de 4 piezas de la
+  "ruta ambiciosa" — ver `docs/phase3_report.md` para por qué el
+  problema completo de hex-meshing no se puede resolver aquí (ni en
+  ningún lado, según la literatura de 2026), y qué sí es realista.
 
 Cada fase documenta no solo lo que funcionó, sino los errores reales
 encontrados en el camino y por qué se tomó cada decisión — eso es
